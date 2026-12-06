@@ -3,7 +3,7 @@
 import json
 import statistics
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from golf_etl.ball import BallFlight, summary_line
@@ -18,11 +18,11 @@ _GUIDE_INTRO = """## How to read this session
 - Each `swing-NN/` folder is one swing, in the order hit.
 - Start with `06-sequence.jpg`: the whole swing in one image, read left to right, top row \
 then bottom row: address, takeaway, halfway back, top, transition, impact, follow-through, finish. \
-Takeaway is the hands reaching hip height going back (a fixed short time before the top \
-when the hips are not in the pose), and halfway back is the hands reaching shoulder height, \
-so those panels line up across swings. Transition and follow-through are the same short time \
-before and after impact on every swing. Every panel of a swing is the same crop of the frame \
-around the golfer, the club and the ball.
+Takeaway is the hands reaching belt height going back (hip height when the shoulders are \
+not in the pose, a fixed short time before the top when the hips are not), and halfway \
+back is the hands reaching shoulder height, so those panels line up across swings. \
+Transition and follow-through are the same short time before and after impact on every swing. \
+Every panel of a swing is the same crop of the frame around the golfer, the club and the ball.
 - `05-impact-zoom.jpg` is the ball area at full resolution for the frames just before, at, \
 and after contact, top to bottom: contact is the last frame with the ball still on its spot. \
 Without a contact frame (face-on, or the ball not found) the rows are the frames around \
@@ -174,6 +174,9 @@ INDEX_COLUMNS = {
     "Tempo": "tempo",
 }
 SUMMARY = "summary.json"
+TAKEAWAY_PANEL = (
+    "belt"  # how the takeaway panel is picked, so labels on older panels can be told apart
+)
 INDEX = "index.md"
 
 
@@ -203,6 +206,7 @@ class SessionSummary:
     club: str = DEFAULT_CLUB  # "7 iron", "driver", or "mixed" for a session of several clubs
     # one per swing, in order: ball diameters from the hosel toward the toe, None when not read
     strikes: list[float | None] = field(default_factory=list)
+    processed: date | None = None  # the day the pipeline ran, which labels of its panels follow
 
 
 def video_time(t: float) -> str:
@@ -337,6 +341,8 @@ def session_summary(s: SessionSummary) -> dict:
         "swings": len(s.swings),
         "grades": {g: sum(b.grade == g for b in s.balls) for g in ("good", "fair", "poor")},
         "grade_basis": s.grade_basis,
+        "takeaway_panel": TAKEAWAY_PANEL,
+        "processed": None if s.processed is None else s.processed.isoformat(),
         "medians": medians,
         "per_swing": _per_swing(s),
     }

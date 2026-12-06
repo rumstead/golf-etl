@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -289,11 +289,11 @@ def test_the_reading_guide_explains_smash_grading(tmp_path):
     assert "Grade comes from the sim's smash factor against the session median" in text
 
 
-def test_the_reading_guide_describes_the_takeaway_at_hip_height(tmp_path):
+def test_the_reading_guide_describes_the_takeaway_at_belt_height(tmp_path):
     swings = [Swing(12.4, 1.0, 16.0, swing_track(12.4))]
     write_session_md(tmp_path / "session.md", summary(swings=swings))
     text = (tmp_path / "session.md").read_text()
-    assert "Takeaway is the hands reaching hip height going back" in text
+    assert "Takeaway is the hands reaching belt height going back" in text
 
 
 def test_the_reading_guide_lists_the_elbows(tmp_path):
@@ -402,3 +402,11 @@ def test_session_summary_keeps_every_swing_number():
     assert (rows[0]["smash"], rows[0]["club_path"], rows[0]["spine_address"]) == (1.4, 3.0, 36.8123)
     assert rows[1]["grade"] is None and rows[1]["view"] == "face-on" and rows[1]["smash"] is None
     assert rows[0]["strike"] == 1.2346 and rows[1]["strike"] is None
+
+
+def test_session_summary_marks_the_belt_takeaway_panel():
+    assert session_summary(summary())["takeaway_panel"] == "belt"
+
+
+def test_session_summary_has_the_day_it_was_processed():
+    assert session_summary(summary(processed=date(2026, 12, 7)))["processed"] == "2026-12-07"

@@ -3,7 +3,8 @@ import logging
 import re
 import subprocess
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -11,10 +12,11 @@ import pytest
 from PIL import Image
 
 from golf_etl import pipeline
-from golf_etl.ball import on_rest_spot, track_ball
+from golf_etl.ball import RestSpot, on_rest_spot, track_ball
 from golf_etl.config import Settings
 from golf_etl.detect import Detection, Swing
-from golf_etl.media import probe
+from golf_etl.frames import pick_positions
+from golf_etl.media import VideoInfo, probe
 from golf_etl.pipeline import _find_panel, _impact_frames, _screen_change_check, process_video
 from golf_etl.pose import (
     LEFT_ANKLE,
@@ -182,7 +184,9 @@ def test_video_without_a_person_writes_a_zero_swing_session(tmp_path):
     assert [r.reason for r in result.rejected] == ["no pose found"]
     assert result.session_id == "2026-10-02-0900-ffff0000"
     assert sorted(p.name for p in result.session_dir.iterdir()) == ["session.md", "summary.json"]
-    assert json.loads((result.session_dir / "summary.json").read_text())["swings"] == 0
+    written = json.loads((result.session_dir / "summary.json").read_text())
+    assert written["swings"] == 0
+    assert date.fromisoformat(written["processed"]) <= datetime.now(UTC).date()
     assert result.venue == "range"  # no swings, so no panel search ran
     assert "- Venue: range" in (result.session_dir / "session.md").read_text()
 
@@ -599,3 +603,26 @@ def test_screen_change_check_that_cannot_decode_falls_back(screen_video, monkeyp
 
     monkeypatch.setattr("golf_etl.pipeline.read_frames", broken)
     assert _screen_change_check(screen_video, info, panel, Settings(), [1.0])(1.0) is None
+
+
+def test_club_start_reads_only_to_the_hip_line(monkeypatch):
+    seen = {}
+
+    def frames(video, info, start_s, end_s, long_edge=None):
+        seen["end_s"] = end_s
+        return []
+
+    def start(frames, rest, address_s, before_s):
+        seen["before_s"] = before_s
+        return None
+
+    monkeypatch.setattr(pipeline, "read_frames", frames)
+    monkeypatch.setattr(pipeline, "club_start", start)
+    p = pick_positions(swing_track(10.0), 10.0, still_speed=0.15, takeaway_belt_fraction=0.25)
+    info = VideoInfo(20.0, 120.0, 1920, 1080, None, None)
+    pipeline._from_club(
+        Path("v.mov"), info, p, RestSpot(0.5, 0.9, 0.01, "white", 200.0, 80.0, face_on=False)
+    )
+    assert p.takeaway_s > p.hip_line_s
+    assert seen["before_s"] == p.hip_line_s
+    assert seen["end_s"] == pytest.approx(p.hip_line_s + 1 / 120)

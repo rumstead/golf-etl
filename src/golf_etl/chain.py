@@ -11,7 +11,7 @@ from pathlib import Path
 
 from scipy.stats import spearmanr
 
-from golf_etl.session import BODY_COLUMNS, SIM_COLUMNS, SUMMARY, TIMING_COLUMNS
+from golf_etl.session import BODY_COLUMNS, SIM_COLUMNS, SUMMARY, TAKEAWAY_PANEL, TIMING_COLUMNS
 
 CHAIN = "chain.md"
 # the golfer's read of each takeaway (and halfway-back) panel: session, swing, label, side, by,
@@ -71,9 +71,10 @@ class Swing:
 def write_chain(sessions: Path) -> None:
     """Write chain.md in the sessions folder from every session's summary.json and the
     takeaway labels next to them."""
-    labels, unused = read_labels(sessions / LABELS)
+    labels, unused, dated = read_labels(sessions / LABELS)
     by_club: dict[str, list[Swing]] = {}
     skipped: list[str] = []
+    stale = 0
     for folder in sorted(p for p in sessions.iterdir() if p.is_dir()):
         path = folder / SUMMARY
         if not path.exists():
@@ -87,8 +88,24 @@ def write_chain(sessions: Path) -> None:
             skipped.append(f"{folder.name} (published before per-swing numbers)")
             continue
         swings = _relative(folder.name, row)
-        by_club.setdefault(club, []).extend(_labeled(s, labels) for s in swings)
+        since = _panel_since(row)
+        fresh = {k: v for k, v in labels.items() if k[2] != TAKEAWAY or dated[k] >= since}
+        stale += sum((s.session, s.swing, TAKEAWAY) in labels.keys() - fresh.keys() for s in swings)
+        by_club.setdefault(club, []).extend(_labeled(s, fresh) for s in swings)
+    if stale:
+        unused.append(
+            f"{stale} takeaway labels are older than their session's takeaway panel "
+            "(label the new panel to use them)"
+        )
     (sessions / CHAIN).write_text(_render(by_club, skipped, unused))
+
+
+def _panel_since(row: dict) -> date:
+    """The first day a takeaway label can describe the session's panel: the day it was processed
+    with the belt panel, and never for a session processed before it."""
+    if row.get("takeaway_panel") != TAKEAWAY_PANEL:
+        return date.max
+    return date.fromisoformat(row.get("processed") or date.min.isoformat())
 
 
 def _labeled(s: Swing, labels: dict[tuple[str, int, str], str]) -> Swing:
@@ -102,12 +119,16 @@ def _labeled(s: Swing, labels: dict[tuple[str, int, str], str]) -> Swing:
     return replace(s, relative=relative, takeaway=takeaway)
 
 
-def read_labels(path: Path) -> tuple[dict[tuple[str, int, str], str], list[str]]:
-    """Each label by (session, swing number, position), and the rows that could not be used,
-    as `line N (why)`. A later row for the same swing and position wins."""
+def read_labels(
+    path: Path,
+) -> tuple[dict[tuple[str, int, str], str], list[str], dict[tuple[str, int, str], date]]:
+    """Each label by (session, swing number, position), the rows that could not be used, as
+    `line N (why)`, and the day each label was made (the earliest day when its date does not
+    parse). A later row for the same swing and position wins."""
     if not path.exists():
-        return {}, []
+        return {}, [], {}
     labels: dict[tuple[str, int, str], str] = {}
+    dated: dict[tuple[str, int, str], date] = {}
     unused = []
     with path.open(newline="") as fh:
         for n, row in enumerate(csv.DictReader(fh), 2):
@@ -125,8 +146,13 @@ def read_labels(path: Path) -> tuple[dict[tuple[str, int, str], str], list[str]]
             if position not in LABEL_KEYS:
                 unused.append(f"line {n} (position {row.get('position')!r})")
                 continue
-            labels[(row.get("session", ""), swing, position)] = label
-    return labels, unused
+            key = (row.get("session", ""), swing, position)
+            labels[key] = label
+            try:
+                dated[key] = date.fromisoformat(row.get("date", ""))
+            except ValueError:
+                dated[key] = date.min
+    return labels, unused, dated
 
 
 def _relative(session: str, row: dict) -> list[Swing]:
@@ -261,7 +287,9 @@ read it beside Hips impact side.
 The second table counts swings by takeaway, posture and strike. The takeaway is the golfer's \
 label for the swing's takeaway panel in `{LABELS}` (columns session, swing, label, side, by, \
 date, and position, `takeaway` when blank or `halfway` for the halfway-back panel): hanging \
-when the clubhead is clearly below the hands, level or set otherwise. A swing \
+when the clubhead is clearly below the hands, level or set otherwise. Takeaway labels count \
+only on sessions processed with the takeaway panel at belt height, from the day they were \
+processed on. A swing \
 labeled unreadable, or not labeled, is counted in its own rows. A count under {MIN_READ} is \
 marked too few to read.
 

@@ -4,7 +4,7 @@ import logging
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import cache
 from importlib.resources import as_file, files
 from pathlib import Path
@@ -291,6 +291,7 @@ def process_video(
         bodies=bodies,
         club=club,
         strikes=strikes,
+        processed=datetime.now(UTC).date(),
     )
     write_session_md(session_dir / "session.md", summary)
     write_summary_json(session_dir / SUMMARY, summary)
@@ -342,6 +343,7 @@ def write_swing(
         cfg.transition_s,
         cfg.follow_through_s,
         cfg.takeaway_before_top_s,
+        cfg.takeaway_belt_fraction,
     )
     positions = _from_club(video, info, positions, flight.rest)
     dt = 1 / info.fps
@@ -456,8 +458,9 @@ def _from_club(video: Path, info: VideoInfo, p: Positions, rest: RestSpot | None
         return p
     try:
         start_s = p.address_s - CLUB_ADDRESS_S[0]
-        frames = read_frames(video, info, start_s, p.takeaway_s + 1 / info.fps, CLUB_LONG_EDGE)
-        start = club_start(frames, rest, p.address_s, p.takeaway_s)
+        end_s = p.takeaway_s if p.hip_line_s is None else p.hip_line_s
+        frames = read_frames(video, info, start_s, end_s + 1 / info.fps, CLUB_LONG_EDGE)
+        start = club_start(frames, rest, p.address_s, end_s)
     except Exception:
         # a bug here costs the swing its club start, not the whole session
         log.exception("club start failed at %.2fs", p.impact_s)

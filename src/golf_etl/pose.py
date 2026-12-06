@@ -94,6 +94,13 @@ class PoseTrack:
         hips = (self.landmarks[:, LEFT_HIP, 1] + self.landmarks[:, RIGHT_HIP, 1]) / 2
         return self.hands()[:, 1] - hips
 
+    def hands_below_belt(self, fraction: float) -> np.ndarray:
+        """(n,) how far the hands sit below a line `fraction` of the way from the hips up to the
+        shoulders, in frame heights; negative is above, NaN without hips or shoulders."""
+        hips = (self.landmarks[:, LEFT_HIP, 1] + self.landmarks[:, RIGHT_HIP, 1]) / 2
+        shoulders = (self.landmarks[:, LEFT_SHOULDER, 1] + self.landmarks[:, RIGHT_SHOULDER, 1]) / 2
+        return self.hands()[:, 1] - (hips - fraction * (hips - shoulders))
+
     def hands_below_shoulders(self) -> np.ndarray:
         """(n,) how far the hands sit below the shoulders, in frame heights; negative is above."""
         shoulders = (self.landmarks[:, LEFT_SHOULDER, 1] + self.landmarks[:, RIGHT_SHOULDER, 1]) / 2

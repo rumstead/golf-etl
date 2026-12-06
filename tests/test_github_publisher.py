@@ -154,6 +154,7 @@ def test_chain_reads_the_takeaway_labels_on_the_remote(pub, remote, tmp_path):
     ]
     summary = {"captured": "2026-11-16T12:00:00+00:00", "venue": "sim", "swings": 4}
     summary |= {"grades": {"good": 4, "fair": 0, "poor": 0}, "medians": {}, "per_swing": per_swing}
+    summary["takeaway_panel"] = "belt"
     (s1 / "summary.json").write_text(json.dumps(summary))
     pub.publish(s1, "s1", marker("abc", "IMG_1.MOV", "test", "sim"))
     # the golfer adds labels to the repo by hand

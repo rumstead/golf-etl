@@ -31,6 +31,8 @@ class Settings:
     still_speed: float = 0.15
     # the takeaway panel this long before the top, when the hands never reach the hip line
     takeaway_before_top_s: float = 0.33
+    # the takeaway panel's belt line, this share of the way from the hips up to the shoulders
+    takeaway_belt_fraction: float = 0.15
     transition_s: float = 0.1  # the transition panel, this long before impact
     follow_through_s: float = 0.15  # the follow-through panel, this long after impact
     sharpness_radius: int = 2
