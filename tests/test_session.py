@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -402,3 +402,11 @@ def test_session_summary_keeps_every_swing_number():
     assert (rows[0]["smash"], rows[0]["club_path"], rows[0]["spine_address"]) == (1.4, 3.0, 36.8123)
     assert rows[1]["grade"] is None and rows[1]["view"] == "face-on" and rows[1]["smash"] is None
     assert rows[0]["strike"] == 1.2346 and rows[1]["strike"] is None
+
+
+def test_session_summary_marks_the_belt_takeaway_panel():
+    assert session_summary(summary())["takeaway_panel"] == "belt"
+
+
+def test_session_summary_has_the_day_it_was_processed():
+    assert session_summary(summary(processed=date(2026, 12, 7)))["processed"] == "2026-12-07"

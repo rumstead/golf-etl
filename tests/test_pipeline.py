@@ -3,7 +3,7 @@ import logging
 import re
 import subprocess
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import cv2
@@ -184,7 +184,9 @@ def test_video_without_a_person_writes_a_zero_swing_session(tmp_path):
     assert [r.reason for r in result.rejected] == ["no pose found"]
     assert result.session_id == "2026-10-02-0900-ffff0000"
     assert sorted(p.name for p in result.session_dir.iterdir()) == ["session.md", "summary.json"]
-    assert json.loads((result.session_dir / "summary.json").read_text())["swings"] == 0
+    written = json.loads((result.session_dir / "summary.json").read_text())
+    assert written["swings"] == 0
+    assert date.fromisoformat(written["processed"]) <= datetime.now(UTC).date()
     assert result.venue == "range"  # no swings, so no panel search ran
     assert "- Venue: range" in (result.session_dir / "session.md").read_text()
 

@@ -4,7 +4,7 @@ import logging
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import cache
 from importlib.resources import as_file, files
 from pathlib import Path
@@ -291,6 +291,7 @@ def process_video(
         bodies=bodies,
         club=club,
         strikes=strikes,
+        processed=datetime.now(UTC).date(),
     )
     write_session_md(session_dir / "session.md", summary)
     write_summary_json(session_dir / SUMMARY, summary)

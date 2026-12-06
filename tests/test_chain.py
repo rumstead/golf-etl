@@ -9,10 +9,20 @@ def swing(n, grade="good", view=DTL, **numbers):
     return {"swing": n, "grade": grade, "view": view} | numbers
 
 
-def add_session(root, name, swings, club=None, captured="2026-11-08T16:13:00+00:00"):
+def add_session(
+    root,
+    name,
+    swings,
+    club=None,
+    captured="2026-11-08T16:13:00+00:00",
+    takeaway_panel="belt",
+    processed="2026-11-08",
+):
     folder = root / name
     folder.mkdir(parents=True)
     row = {"session": name, "captured": captured, "venue": "sim", "per_swing": swings}
+    if takeaway_panel:
+        row |= {"takeaway_panel": takeaway_panel, "processed": processed}
     if club:
         row["club"] = club
     (folder / "summary.json").write_text(json.dumps(row))
@@ -184,7 +194,7 @@ def test_label_rows_that_cannot_be_used_are_named(tmp_path):
 
 
 def test_a_later_label_for_the_same_swing_wins(tmp_path):
-    labels, unused = read_labels(
+    labels, unused, _ = read_labels(
         _labels_file(tmp_path, "s1,1,set,,a,2026-11-16\ns1,1,hanging,,b,2026-11-17\n")
     )
     assert labels == {("s1", 1, "takeaway"): "hanging"} and unused == []
@@ -220,5 +230,35 @@ def test_takeaway_and_halfway_labels_rank_against_ball_speed(tmp_path):
 
 
 def test_a_position_that_is_not_takeaway_or_halfway_is_not_used(tmp_path):
-    labels, unused = read_labels(_labels_file(tmp_path, "s1,1,set,,a,2026-11-16,top\n"))
+    labels, unused, _ = read_labels(_labels_file(tmp_path, "s1,1,set,,a,2026-11-16,top\n"))
     assert labels == {} and unused == ["line 2 (position 'top')"]
+
+
+def test_takeaway_labels_on_a_hip_joint_panel_session_are_not_used(tmp_path):
+    swings = [
+        swing(n, strike=1.0, ball_speed=s) for n, s in enumerate([90.0, 95.0, 100.0, 104.0], 1)
+    ]
+    add_session(tmp_path, "s1", swings, takeaway_panel=None)
+    write_labels(tmp_path, "".join(f"s1,{n},set,,owner,2026-12-06\n" for n in range(1, 5)))
+    with (tmp_path / LABELS).open("a") as fh:
+        for n, label in ((1, "set"), (3, "hanging"), (4, "hanging")):
+            fh.write(f"s1,{n},{label},,owner,2026-12-06,halfway\n")
+    text = chain(tmp_path)
+    assert "| Takeaway level or set |" not in text
+    assert "| Halfway level or set | -0.87 | 3 (too few) |" in text
+    assert "4 takeaway labels are older than their session's takeaway panel" in text
+
+
+def test_takeaway_labels_from_before_the_session_was_processed_are_not_used(tmp_path):
+    swings = [
+        swing(n, strike=1.0, ball_speed=s) for n, s in enumerate([90.0, 95.0, 100.0, 104.0], 1)
+    ]
+    add_session(tmp_path, "s1", swings, processed="2026-12-07")
+    labels = ("hanging", "hanging", "set", "level")
+    rows = "".join(f"s1,{n},{label},,owner,2026-11-16\n" for n, label in enumerate(labels, 1))
+    write_labels(tmp_path, rows)
+    text = chain(tmp_path)
+    assert "| Takeaway level or set |" not in text
+    assert "4 takeaway labels are older than their session's takeaway panel" in text
+    write_labels(tmp_path, rows.replace("2026-11-16", "2026-12-07"))
+    assert "| Takeaway level or set | +0.89 | 4 (too few) |" in chain(tmp_path)
