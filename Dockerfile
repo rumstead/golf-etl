@@ -3,6 +3,7 @@ LABEL org.opencontainers.image.source=https://github.com/rumstead/golf-etl
 # git and openssh-client push sessions to GitHub
 # libgl1 and libglib2.0 for opencv, libegl1 and libgles2 for mediapipe
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ffmpeg git openssh-client libgl1 libegl1 libgles2 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

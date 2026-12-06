@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # rebuild weekly so Debian security fixes land without a code change
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,14 +26,17 @@ jobs:
           target: test
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # the cached apt layer keeps old packages until the base image changes
+          no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          pull: true
       - uses: docker/login-action@v4
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: push latest
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v7
         with:
           context: .
