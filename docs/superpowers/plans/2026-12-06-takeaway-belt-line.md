@@ -181,6 +181,6 @@ git commit -m "fix(chain): drop takeaway labels made on the hip-joint panel"
 
 ### Task 4: Reprocess, re-label, recheck (owner steps after merge)
 
-- [ ] **Step 1:** After CI pushes `:latest`, requeue the videos in `local/` (kubectl cp to `/data/hold`, sha256, mv to inbox, in batches). This changes cluster state, so ask the owner before starting. The owner re-uploads IMG_5047 and IMG_5048 from Files, which republishes them. Sessions not reprocessed keep hip-joint panels and show as unlabeled in chain.md.
-- [ ] **Step 2:** The owner re-labels the new takeaway panels in `sessions/takeaway-labels.csv`.
-- [ ] **Step 3:** Recheck `sessions/chain.md` "Takeaway level or set" against strike (was -0.61 over 16 swings) and report the new value, swing count and session count beside the old one.
+- [ ] **Step 1:** After CI pushes `:latest`, requeue the four sessions behind the -0.61 (the 7 iron rows from 2026-10-31 on): IMG_4761, IMG_4859 and IMG_4877 from `local/` (kubectl cp to `/data/hold`, sha256, mv to inbox), which changes cluster state, so ask the owner first. IMG_4757 is not in `local/`, so the owner re-uploads it from Files; it is 240fps slow motion, which the paused variable frame rate fault mis-times.
+- [ ] **Step 2:** The owner labels the new takeaway panels in `sessions/takeaway-labels.csv`, dated on or after each session's `processed` day. Older labels on those sessions stop counting as soon as they are republished.
+- [ ] **Step 3:** Rebuild chain.md (the next publish does it, or run `write_chain` on a clone) and report "Takeaway level or set" against strike (was -0.61 over 16 swings from those 4 sessions) with its swing and session counts.
