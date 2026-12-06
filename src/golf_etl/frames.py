@@ -14,6 +14,7 @@ FINISH_AFTER_S = 0.3
 RISE_LOOKBACK_S = 1.0  # the takeaway start is looked for this far before the hands reach the hips
 RISE_EPS_LEGS = 0.05  # how far the hands rise before the takeaway counts as started
 TAKEAWAY_RISE_LEGS = 0.1  # the hip line counts once the hands are this far above address too
+BELT_FRACTION = 0.15  # the belt sits this share of the way from the hips up to the shoulders
 ADDRESS_LEVEL_S = 0.2  # the address hand height is the median over this long before address
 TOP_VISIBLE_MIN = 0.5  # wrist visibility below this around the top: the hands were not seen
 CLUB_PATCH = (8.0, 6.0, 4.0)  # ball radii either side of the ball, above it, and below it
@@ -27,7 +28,7 @@ CLUB_NEAR_ADDRESS_S = 0.3  # the club leaves the ball within this long of addres
 class Positions:
     address_s: float  # end of the still stretch at address
     takeaway_start_s: float  # the club leaves the ball, or the hands start rising from address
-    takeaway_s: float  # the hands reach the hip line going back
+    takeaway_s: float  # the hands reach the belt line going back
     halfway_s: float  # hands up to the shoulders going back
     top_s: float
     transition_s: float  # a fixed time before impact
@@ -37,6 +38,7 @@ class Positions:
     top_in_frame: bool = True  # False when the hands are not seen around the top
     start_from_club: bool = False  # the takeaway start is the club leaving the ball
     still_from_s: float | None = None  # start of the still stretch address ends; None without one
+    hip_line_s: float | None = None  # the hands reach the hip line; the start detectors stop here
 
     def sequence(self) -> list[tuple[str, float]]:
         """Eight positions for the sequence sheet."""
@@ -87,16 +89,20 @@ def pick_positions(
     transition_s: float = 0.1,
     follow_through_s: float = 0.15,
     takeaway_before_top_s: float = 0.33,
+    takeaway_belt_fraction: float = BELT_FRACTION,
 ) -> Positions:
-    """Takeaway is the hands first reaching the hip line going back (raised TAKEAWAY_RISE_LEGS
-    above the address hand height, so a golfer whose hands address at hip height still gets a
-    takeaway off address), which lines it up with halfway back across swings. Without hips in
-    the pose, or when the hands never reach the line, it is takeaway_before_top_s before the
-    top. It is never before the takeaway start, which is found looking back from that same
-    moment to where the hands left their address height, and is address when there is no such
-    moment. Halfway back is when the hands reach the shoulders, or without shoulders two thirds
-    of the time from address to top. Transition and follow-through sit transition_s before and
-    follow_through_s after impact, kept between the top and finish."""
+    """Takeaway is the last time before the top that the hands rise through the belt line,
+    takeaway_belt_fraction of the way from the hips up to the shoulders (raised
+    TAKEAWAY_RISE_LEGS above the address hand height, so hands that address at the line still
+    get a takeaway off address). Without shoulders in the pose, or when the hands never reach
+    the belt, it is the hip line crossing, found the same way but first rather than last.
+    Without hips, or when the hands never reach the hip line either, it is
+    takeaway_before_top_s before the top. It is never before the takeaway start, which is
+    found looking back from the hip line crossing to where the hands left their address
+    height, and is address when there is no such moment. Halfway back is when the hands reach
+    the shoulders, or without shoulders two thirds of the time from address to top.
+    Transition and follow-through sit transition_s before and follow_through_s after impact,
+    kept between the top and finish."""
     times = track.times
     speed = track.hand_speed()
     height = track.hand_height()
@@ -123,7 +129,11 @@ def pick_positions(
         rise = _rise_start(times, below_hips, RISE_EPS_LEGS * track.leg_length(), at_hips)
     takeaway_start_s = address_s if rise is None else rise
     fallback = top_s - takeaway_before_top_s
-    takeaway_s = max(fallback if at_hips is None else at_hips, takeaway_start_s)
+    hip_line_s = max(fallback if at_hips is None else at_hips, takeaway_start_s)
+    below_belt = track.hands_below_belt(takeaway_belt_fraction)
+    belt = _takeaway_line(times, below_belt, address_s, TAKEAWAY_RISE_LEGS * track.leg_length())
+    at_belt = _last_up_crossing(times, below_belt - belt, address_s, top_s)
+    takeaway_s = hip_line_s if at_belt is None else max(at_belt, hip_line_s)
     halfway = _first_above(times, track.hands_below_shoulders(), takeaway_s, top_s)
     halfway_s = max(address_s + 2 * back / 3 if halfway is None else halfway, takeaway_s)
     near_top = (times >= top_s - 0.1) & (times <= min(top_s + 0.3, impact_s - 0.1))
@@ -141,6 +151,7 @@ def pick_positions(
         finish_s,
         top_in_frame,
         still_from_s=still_from_s,
+        hip_line_s=hip_line_s,
     )
 
 
@@ -225,6 +236,16 @@ def _takeaway_line(
     if not level.size or not rise > 0:
         return 0.0
     return min(0.0, float(np.median(level)) - rise)
+
+
+def _last_up_crossing(
+    times: np.ndarray, below: np.ndarray, after_s: float, before_s: float
+) -> float | None:
+    """Last time in [after_s, before_s] the hands rise to a body line from below it, given how
+    far below it they sit, skipping samples without a pose. None when they never do."""
+    window = np.flatnonzero((times >= after_s) & (times <= before_s) & ~np.isnan(below))
+    up = [j for i, j in zip(window[:-1], window[1:], strict=True) if below[i] > 0 >= below[j]]
+    return float(times[up[-1]]) if up else None
 
 
 def _first_above(

@@ -3,7 +3,14 @@ import numpy as np
 import pytest
 
 from golf_etl.ball import RestSpot
-from golf_etl.frames import after_shot_time, club_start, pick_positions, sharpest, swing_timing
+from golf_etl.frames import (
+    _last_up_crossing,
+    after_shot_time,
+    club_start,
+    pick_positions,
+    sharpest,
+    swing_timing,
+)
 from golf_etl.pose import (
     LEFT_HIP,
     LEFT_SHOULDER,
@@ -33,7 +40,7 @@ def test_positions_without_pose_fall_back_to_offsets():
 
 
 def test_takeaway_is_when_the_hands_reach_the_hips():
-    p = pick_positions(swing_track(10.0), 10.0, still_speed=0.15)
+    p = pick_positions(swing_track(10.0), 10.0, still_speed=0.15, takeaway_belt_fraction=0.0)
     assert p.takeaway_s == pytest.approx(8.9, abs=1 / 60)  # the hips 0.1s after the takeaway start
 
 
@@ -49,7 +56,7 @@ def test_takeaway_falls_back_to_a_fixed_time_before_the_top_without_hips():
 def test_takeaway_falls_back_when_the_hands_never_reach_the_hip_line():
     track = swing_track(10.0)
     track.landmarks[:, [LEFT_HIP, RIGHT_HIP], 1] = 0.1  # hips above the hands all swing long
-    p = pick_positions(track, 10.0, still_speed=0.15)
+    p = pick_positions(track, 10.0, still_speed=0.15, takeaway_belt_fraction=0.0)
     assert p.takeaway_s == pytest.approx(p.top_s - 0.33)
 
 
@@ -73,11 +80,56 @@ def _hands_at_hip_height_with_jitter():
 
 
 def test_takeaway_for_hands_addressing_at_hip_height_is_where_they_rise_above_the_hip_line():
-    p = pick_positions(_hands_at_hip_height_with_jitter(), 10.0, still_speed=0.15)
+    p = pick_positions(
+        _hands_at_hip_height_with_jitter(), 10.0, still_speed=0.15, takeaway_belt_fraction=0.0
+    )
     assert p.takeaway_start_s == pytest.approx(8.8, abs=0.05)
     # the line sits 0.1 leg lengths (0.03) above address; the hands rise 0.5 a second going back
     assert p.takeaway_s == pytest.approx(8.86, abs=0.05)
     assert p.takeaway_s >= p.takeaway_start_s
+
+
+def test_takeaway_is_when_the_hands_reach_the_belt():
+    p = pick_positions(swing_track(10.0), 10.0, still_speed=0.15, takeaway_belt_fraction=0.25)
+    assert p.takeaway_s == pytest.approx(9.025, abs=1 / 60)
+    assert p.hip_line_s == pytest.approx(8.9, abs=1 / 60)
+
+
+def test_takeaway_start_does_not_move_with_the_belt_line():
+    hips = pick_positions(swing_track(10.0), 10.0, still_speed=0.15, takeaway_belt_fraction=0.0)
+    belt = pick_positions(swing_track(10.0), 10.0, still_speed=0.15, takeaway_belt_fraction=0.25)
+    assert belt.takeaway_start_s == hips.takeaway_start_s
+
+
+def test_takeaway_ignores_a_bump_above_the_belt_after_address():
+    track = swing_track(10.0)
+    rel = track.times - 10.0
+    bump = (rel > -1.15) & (rel < -1.10)  # just after address, above the belt and back
+    track.landmarks[bump, LEFT_WRIST, 1] = 0.45
+    track.landmarks[bump, RIGHT_WRIST, 1] = 0.45
+    p = pick_positions(track, 10.0, still_speed=0.15, takeaway_belt_fraction=0.25)
+    assert p.takeaway_s == pytest.approx(9.025, abs=1 / 60)
+
+
+def test_takeaway_is_the_hip_crossing_without_shoulders():
+    track = swing_track(10.0)
+    track.landmarks[:, [LEFT_SHOULDER, RIGHT_SHOULDER]] = np.nan
+    p = pick_positions(track, 10.0, still_speed=0.15, takeaway_belt_fraction=0.25)
+    assert p.takeaway_s == pytest.approx(8.9, abs=1 / 60)
+
+
+def test_takeaway_is_the_hip_crossing_when_the_belt_is_never_reached():
+    track = swing_track(10.0)
+    track.landmarks[:, [LEFT_SHOULDER, RIGHT_SHOULDER], 1] = 0.1  # belt line at 0.1, above the top
+    p = pick_positions(track, 10.0, still_speed=0.15, takeaway_belt_fraction=1.0)
+    assert p.takeaway_s == pytest.approx(8.9, abs=1 / 60)
+
+
+def test_last_up_crossing_takes_the_final_crossing():
+    t = np.arange(7.0)
+    below = np.array([1.0, -1.0, 1.0, np.nan, 1.0, -1.0, -1.0])
+    assert _last_up_crossing(t, below, 0.0, 6.0) == 5.0
+    assert _last_up_crossing(t, np.ones(7), 0.0, 6.0) is None
 
 
 def test_halfway_back_is_when_the_hands_reach_the_shoulders():

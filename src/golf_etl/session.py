@@ -18,11 +18,11 @@ _GUIDE_INTRO = """## How to read this session
 - Each `swing-NN/` folder is one swing, in the order hit.
 - Start with `06-sequence.jpg`: the whole swing in one image, read left to right, top row \
 then bottom row: address, takeaway, halfway back, top, transition, impact, follow-through, finish. \
-Takeaway is the hands reaching hip height going back (a fixed short time before the top \
-when the hips are not in the pose), and halfway back is the hands reaching shoulder height, \
-so those panels line up across swings. Transition and follow-through are the same short time \
-before and after impact on every swing. Every panel of a swing is the same crop of the frame \
-around the golfer, the club and the ball.
+Takeaway is the hands reaching belt height going back (hip height when the shoulders are \
+not in the pose, a fixed short time before the top when the hips are not), and halfway \
+back is the hands reaching shoulder height, so those panels line up across swings. \
+Transition and follow-through are the same short time before and after impact on every swing. \
+Every panel of a swing is the same crop of the frame around the golfer, the club and the ball.
 - `05-impact-zoom.jpg` is the ball area at full resolution for the frames just before, at, \
 and after contact, top to bottom: contact is the last frame with the ball still on its spot. \
 Without a contact frame (face-on, or the ball not found) the rows are the frames around \

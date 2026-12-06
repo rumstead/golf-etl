@@ -169,7 +169,7 @@ def test_sim_session_matches_the_labels(tmp_path):
 
 
 @needs_sim_labels
-def test_takeaway_hands_are_at_the_hips_on_the_labeled_sim_shots():
+def test_takeaway_hands_are_at_the_belt_on_the_labeled_sim_shots():
     import yaml
 
     video = LOCAL / "IMG_4859.mov"
@@ -190,15 +190,15 @@ def test_takeaway_hands_are_at_the_hips_on_the_labeled_sim_shots():
             cfg.transition_s,
             cfg.follow_through_s,
             cfg.takeaway_before_top_s,
+            cfg.takeaway_belt_fraction,
         )
         i = int(np.argmin(np.abs(swing.track.times - p.takeaway_s)))
-        below = swing.track.hands_below_hips()[i] / swing.track.leg_length()
-        heights[shot] = round(float(below), 3)
+        below = swing.track.hands_below_belt(cfg.takeaway_belt_fraction)[i]
+        heights[shot] = round(float(below / swing.track.leg_length()), 3)
     print(heights)
     assert len(heights) == len(shots) == 12
-    # The takeaway is the first sample at or above the hip line, so this checks that the rule
-    # fired on every registered shot and that no sample jumped far past the line, not where
-    # the pose put the hips.
+    # The takeaway is the last sample to rise through the belt line, so this checks that the
+    # rule fired on every registered shot and that no sample jumped far past the line.
     assert all(-0.15 <= h <= 0.05 for h in heights.values())
 
 
