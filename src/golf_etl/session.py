@@ -29,6 +29,15 @@ Without a contact frame (face-on, or the ball not found) the rows are the frames
 impact instead. Use it for contact and strike, and for shaft lean when the camera is face-on.
 """
 
+_SHEETS = """\
+- `takeaways-NN.jpg` and `impacts-NN.jpg` in the session folder are contact sheets of every \
+swing, 12 to a sheet in the order hit, each cell labeled with its swing. Takeaways holds each \
+swing's takeaway panel from its `06-sequence.jpg`. Impacts holds the ball at contact at full \
+resolution, or the impact frame's band at ball height when the ball's spot was not found. A \
+swing the simulator did not register is left out. Use them to read one position across the \
+session, and open the swing's own images for a closer look.
+"""
+
 _AFTER_SHOT = """\
 - `07-after-shot.jpg` is a full-resolution frame about 13s after impact, or earlier when the \
 next swing starts sooner. On a simulator \
@@ -71,12 +80,13 @@ clubs, so its swings do not compare with each other.
 """
 
 
-def guide(sim: bool = False) -> str:
+def guide(sim: bool = False, sheets: bool = False) -> str:
     """The reading guide for what the publisher leaves in the session folder; `sim` when the
-    swings have a Sim table row and `sim.json`."""
+    swings have a Sim table row and `sim.json`, `sheets` when it has the contact sheets."""
     after_shot = _AFTER_SHOT_SIM if sim else _AFTER_SHOT
     return (
         _GUIDE_INTRO
+        + (_SHEETS if sheets else "")
         + after_shot
         + _POSE.format(
             frame="the frame number in the swing",
@@ -207,6 +217,7 @@ class SessionSummary:
     # one per swing, in order: ball diameters from the hosel toward the toe, None when not read
     strikes: list[float | None] = field(default_factory=list)
     processed: date | None = None  # the day the pipeline ran, which labels of its panels follow
+    sheets: bool = False  # the session folder has `takeaways-NN.jpg` and `impacts-NN.jpg`
 
 
 def video_time(t: float) -> str:
@@ -236,7 +247,7 @@ def write_session_md(path: Path, s: SessionSummary) -> None:
         "",
     ]
     if s.swings and s.balls:
-        guide_text = guide(bool(s.sims)) + (BODY_GUIDE if s.bodies else "")
+        guide_text = guide(bool(s.sims), s.sheets) + (BODY_GUIDE if s.bodies else "")
         lines += [guide_text + BALL_GUIDE, summary_line(s.balls, s.ball_median, s.grade_basis), ""]
         lines += [
             "| Swing | Impact | Strength | Hand speed peak "
@@ -258,7 +269,7 @@ def write_session_md(path: Path, s: SessionSummary) -> None:
             ]
             lines.append("|" + "|".join(f" {c} " if c else " " for c in cells) + "|")
     elif s.swings:
-        lines += [guide(bool(s.sims))]
+        lines += [guide(bool(s.sims), s.sheets)]
         lines += ["| Swing | Impact | Strength | Hand speed peak |", "|---|---|---|---|"]
         for n, swing in enumerate(s.swings, 1):
             lines.append(

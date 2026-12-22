@@ -72,6 +72,10 @@ def test_swing_folder_has_every_file_sized_for_claude(tmp_path):
         # two rows of four, each cropped to the golfer and narrower than the 16:9 frame
         assert img.size[0] / img.size[1] < 0.9 * (4 * 16) / (2 * 9)
     assert result.swings == 1
+    for name in ("takeaways-01.jpg", "impacts-01.jpg"):
+        with Image.open(result.session_dir / name) as img:
+            assert max(img.size) <= 2560 and img.mode == "RGB"
+        assert f"`{name[:-6]}NN.jpg`" in (result.session_dir / "session.md").read_text()
     # a test pattern has no ball, so the row says why instead of a grade
     ball = json.loads((swing / "ball.json").read_text())
     assert ball["track"].startswith("lost: ")
@@ -426,6 +430,8 @@ def test_a_swing_with_the_same_numbers_on_screen_before_impact_reads_blank(tmp_p
     assert all(f["text"] is None for f in sim["fields"].values())
     text = (result.session_dir / "session.md").read_text()
     assert "| swing-01 | | | | | | | | | | | | |" in text.split("## Sim")[1]
+    assert not list(result.session_dir.glob("*.jpg"))  # no shot, so nothing for the sheets
+    assert "takeaways-NN.jpg" not in text
 
 
 def test_a_swing_with_the_panel_hidden_before_impact_and_the_last_numbers_after_reads_blank(
@@ -626,3 +632,23 @@ def test_club_start_reads_only_to_the_hip_line(monkeypatch):
     assert p.takeaway_s > p.hip_line_s
     assert seen["before_s"] == p.hip_line_s
     assert seen["end_s"] == pytest.approx(p.hip_line_s + 1 / 120)
+
+
+def test_contact_sheets_hold_twelve_swings_each_in_the_order_hit(tmp_path):
+    def cells(n):
+        img = np.full((300, 200, 3), 10 * n, np.uint8)
+        return pipeline.SheetCells(img, float(n), img[:100, :100], n + 0.5, "contact")
+
+    pipeline.write_sheets(tmp_path, {n: cells(n) for n in range(1, 14)}, Settings())
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "impacts-01.jpg",
+        "impacts-02.jpg",
+        "takeaways-01.jpg",
+        "takeaways-02.jpg",
+    ]
+    with Image.open(tmp_path / "takeaways-01.jpg") as img:
+        assert img.size == (800, 900)  # three rows of four
+        # swing 6 is the second cell of the second row
+        assert abs(img.getpixel((300, 450))[0] - 60) <= 2
+    with Image.open(tmp_path / "takeaways-02.jpg") as img:
+        assert img.size == (200, 300)  # swing 13 alone

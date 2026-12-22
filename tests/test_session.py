@@ -8,6 +8,7 @@ from golf_etl.frames import Timing
 from golf_etl.measures import BODY_COLUMNS
 from golf_etl.session import (
     SessionSummary,
+    guide,
     session_id,
     session_summary,
     video_time,
@@ -55,6 +56,11 @@ def test_session_md_lists_swings_rejections_and_duplicates(tmp_path):
     assert "## How to read this session" in text
     assert "`06-sequence.jpg`" in text
     assert "`07-after-shot.jpg`" in text
+
+
+def test_the_guide_names_the_contact_sheets_only_when_the_session_has_them():
+    assert "`takeaways-NN.jpg` and `impacts-NN.jpg`" in guide(sheets=True)
+    assert "takeaways" not in guide()
 
 
 def test_session_md_grades_ball_flight_per_swing(tmp_path):

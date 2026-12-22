@@ -124,3 +124,18 @@ def test_save_jpeg_is_rgb_without_exif(tmp_path):
         assert img.mode == "RGB"
         assert img.format == "JPEG"
         assert not img.getexif()
+
+
+def test_tile_centers_each_image_in_a_cell_the_size_of_the_largest():
+    wide, tall = frame(100, 200), frame(200, 100, value=200)
+    sheet = render.tile([wide, tall], ["a", "b"], 2, 2560, 3_700_000)
+    assert sheet.shape == (200, 400, 3)
+    assert (sheet[100, 100] == 90).all() and (sheet[190, 100] == 0).all()
+    assert (sheet[100, 300] == 200).all() and (sheet[100, 390] == 0).all()
+
+
+def test_ball_crop_is_a_native_box_around_the_rest_spot():
+    img = frame(720, 1280)
+    assert render.ball_crop(img, 0.5, 0.5, 0.02).shape == (346, 346, 3)  # 12 radii each side
+    assert render.ball_crop(img, 0.5, 0.5, 0.005).shape == (240, 240, 3)  # never under 240px
+    assert render.ball_crop(img, 0.0, 0.5, 0.02).shape == (346, 173, 3)  # cut off at the edge

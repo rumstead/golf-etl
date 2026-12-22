@@ -121,8 +121,21 @@ LEFT_EXTRA_FRAMES = 12
 LEFT_BEFORE_NEXT_S = 0.75
 LEFT_LAST_S = 20.0
 CLUB_LONG_EDGE = 960  # frames read to see the club leave the ball
+SHEET_SWINGS = 12  # swings on one contact sheet, in rows of four
+SHEET_CELL_EDGE = 960  # a swing's picture is kept this large, at most, until the sheets are made
 CROP_PAD_S = 0.2  # the sequence crop follows the golfer from this long before address and after
 # the finish
+
+
+@dataclass(frozen=True)
+class SheetCells:
+    """One swing's pictures for the session's contact sheets."""
+
+    takeaway: np.ndarray  # the takeaway panel of the sequence sheet
+    takeaway_s: float
+    ball: np.ndarray  # the ball at contact, or the impact frame's zoom band without a rest spot
+    ball_s: float
+    ball_name: str  # "contact" or "impact"
 
 
 @dataclass(frozen=True)
@@ -237,12 +250,15 @@ def process_video(
     venue = "sim" if panel is not None else "range"
     left = _left_panel_or_none(video, info, impacts, panel) if panel is not None else None
     balls, timings, sims, bodies, strikes = [], [], [], [], []
+    cells: dict[int, SheetCells] = {}
     last_read: dict[str, str | None] | None = None  # the latest swing the screen gave numbers for
     for n, swing in enumerate(detection.swings, 1):
         next_impact = impacts[n] if n < len(impacts) else None
         neighbors = (impacts[n - 2] if n > 1 else None, next_impact)
         out = session_dir / f"swing-{n:02d}"
-        flight, timing, body, strike = write_swing(video, info, swing, out, cfg, next_impact)
+        flight, timing, body, strike, cells[n] = write_swing(
+            video, info, swing, out, cfg, next_impact
+        )
         balls.append(flight)
         timings.append(timing)
         bodies.append(body)
@@ -254,6 +270,8 @@ def process_video(
             sims.append(shot)
             if shot is not None and any(shot.values.values()):
                 last_read = shot.values
+            if shot is not None and shot.unchanged:
+                del cells[n]  # the simulator did not register a shot
     # one ball is too few pixels to set the scale, so every strike uses the session's
     radius = session_radius(strikes)
     for n, strike in enumerate(strikes, 1):
@@ -292,7 +310,10 @@ def process_video(
         club=club,
         strikes=strikes,
         processed=datetime.now(UTC).date(),
+        sheets=bool(cells),
     )
+    if cells:
+        write_sheets(session_dir, cells, cfg)
     write_session_md(session_dir / "session.md", summary)
     write_summary_json(session_dir / SUMMARY, summary)
     read = sum(s is not None for s in strikes)
@@ -309,10 +330,11 @@ def write_swing(
     out: Path,
     cfg: Settings,
     next_impact_s: float | None = None,
-) -> tuple[BallFlight, Timing, dict[str, float | str | None], Strike | None]:
+) -> tuple[BallFlight, Timing, dict[str, float | str | None], Strike | None, SheetCells]:
     """Write the swing's clip, follow the ball in it, then write the frames, time the swing
     with impact at the last frame before the ball leaves its spot, and measure the body and
-    where on the face the ball was struck."""
+    where on the face the ball was struck. The last value is its pictures for the session's
+    contact sheets."""
     out.mkdir(parents=True, exist_ok=True)
     positions = pick_positions(
         swing.track, swing.impact_s, cfg.still_speed, cfg.transition_s, cfg.follow_through_s
@@ -368,6 +390,11 @@ def write_swing(
             for j, (_, img) in enumerate(zoomed)
         ]
     )
+    ball_s, ball_img = zoomed[middle]
+    if flight.rest is not None:
+        ball_img = render.ball_crop(ball_img, flight.rest.x, flight.rest.y, flight.rest.radius)
+    else:
+        ball_img = render.zoom_crop(ball_img, address_pose)
     zoom = render.fit(strip, cfg.frame_long_edge, cfg.frame_max_pixels)
     render.save_jpeg(zoom, out / "05-impact-zoom.jpg", cfg.jpeg_quality)
 
@@ -403,7 +430,37 @@ def write_swing(
 
     write_pose_csv(swing.track, out / "pose.csv", positions.impact_s, clip_start, info.fps)
     body = body_measures(swing.track, positions)
-    return flight, swing_timing(positions, clip_start, info.fps), body, strike
+    takeaway_s, takeaway = picked["takeaway"]
+    cells = SheetCells(
+        render.fit(takeaway[y0:y1, x0:x1], SHEET_CELL_EDGE),
+        takeaway_s,
+        render.fit(ball_img, SHEET_CELL_EDGE),
+        ball_s,
+        names[0],
+    )
+    return flight, swing_timing(positions, clip_start, info.fps), body, strike, cells
+
+
+def write_sheets(session_dir: Path, cells: dict[int, SheetCells], cfg: Settings) -> None:
+    """Write `takeaways-NN.jpg` and `impacts-NN.jpg`: the takeaway panel and the ball at
+    contact of the swings in `cells` (by swing number), SHEET_SWINGS to a sheet in the order
+    hit."""
+    numbers = sorted(cells)
+    for page, start in enumerate(range(0, len(numbers), SHEET_SWINGS), 1):
+        on_page = numbers[start : start + SHEET_SWINGS]
+        sheets = {
+            "takeaways": [(cells[n].takeaway, cells[n].takeaway_s, "takeaway") for n in on_page],
+            "impacts": [(cells[n].ball, cells[n].ball_s, cells[n].ball_name) for n in on_page],
+        }
+        for name, shown in sheets.items():
+            labels = [
+                f"swing-{n:02d} {what} {video_time(t)}"
+                for n, (_, t, what) in zip(on_page, shown, strict=True)
+            ]
+            images = [img for img, _, _ in shown]
+            cols = min(4, len(images))
+            sheet = render.tile(images, labels, cols, cfg.frame_long_edge, cfg.frame_max_pixels)
+            render.save_jpeg(sheet, session_dir / f"{name}-{page:02d}.jpg", cfg.jpeg_quality)
 
 
 def _strike(

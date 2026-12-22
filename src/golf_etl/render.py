@@ -37,6 +37,8 @@ CROP_SIDE_FACE_ON = 1.2  # leg lengths kept to each side of the hands face-on, a
 CROP_TO_BALL = 1.3  # leg lengths kept on the toe side down the line without a rest spot
 CROP_BALL = 0.3  # leg lengths kept to each side of the ball
 ZOOM_BAND = 0.25  # impact zoom band height as a fraction of frame height
+BALL_CROP_RADII = 12  # the impact sheet shows this many ball radii to each side of the ball
+BALL_CROP_MIN_PX = 240  # and never less than this across
 ZOOM_FACE_ON_DROP = 0.35  # face-on the band centers this many leg lengths below the ankles
 
 
@@ -137,6 +139,32 @@ def grid(
     ]
     cells += [np.zeros((cell_h, cell_w, 3), np.uint8)] * (rows * cols - len(cells))
     return np.vstack([np.hstack(cells[r * cols : (r + 1) * cols]) for r in range(rows)])
+
+
+def tile(
+    images: list[np.ndarray], labels: list[str], cols: int, long_edge: int, max_pixels: int
+) -> np.ndarray:
+    """A grid of images that differ in size: each is centered on black in a cell as large as
+    the largest."""
+    h = max(img.shape[0] for img in images)
+    w = max(img.shape[1] for img in images)
+    cells = []
+    for img in images:
+        cell = np.zeros((h, w, 3), np.uint8)
+        y, x = (h - img.shape[0]) // 2, (w - img.shape[1]) // 2
+        cell[y : y + img.shape[0], x : x + img.shape[1]] = img
+        cells.append(cell)
+    return grid(cells, labels, cols, long_edge, max_pixels)
+
+
+def ball_crop(rgb: np.ndarray, x: float, y: float, radius: float) -> np.ndarray:
+    """Native-resolution box around the ball's rest spot (x and y in fractions of the frame,
+    radius in frame heights), BALL_CROP_RADII ball radii to each side."""
+    h, w = rgb.shape[:2]
+    half = max(round(BALL_CROP_RADII * radius * h), BALL_CROP_MIN_PX // 2)
+    cx, cy = round(x * w), round(y * h)
+    x0, y0 = max(0, cx - half), max(0, cy - half)
+    return rgb[y0 : min(h, cy + half), x0 : min(w, cx + half)]
 
 
 def zoom_crop(rgb: np.ndarray, landmarks: np.ndarray) -> np.ndarray:
