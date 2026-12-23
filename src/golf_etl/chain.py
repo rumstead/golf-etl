@@ -17,7 +17,7 @@ CHAIN = "chain.md"
 # the golfer's read of each takeaway (and halfway-back) panel: session, swing, label, side, by,
 # date, and optionally position. The pipeline never writes it; only rows by `golfer` count.
 LABELS = "takeaway-labels.csv"
-GOLFER = "golfer"  # the `by` value of a label that counts
+GOLFER = "golfer"
 TAKEAWAYS = ("hanging", "level", "set", "unreadable")
 TAKEAWAY, HALFWAY = "takeaway", "halfway"  # a label's position; a blank one is the takeaway
 # Table 1's label rows: 1 for a level or set club at that position, 0 for a hanging one
@@ -125,8 +125,8 @@ def read_labels(
 ) -> tuple[dict[tuple[str, int, str], str], list[str], dict[tuple[str, int, str], date]]:
     """Each label by (session, swing number, position), the rows that could not be used, as
     `line N (why)` (rows by anyone else are one `<n> labels not made by the golfer` at the end),
-    and the day each label was made (the earliest day when its date does not
-    parse). A later row for the same swing and position wins."""
+    and the day each label was made (the earliest day when its date does not parse). A later
+    row for the same swing and position wins."""
     if not path.exists():
         return {}, [], {}
     labels: dict[tuple[str, int, str], str] = {}
@@ -306,12 +306,11 @@ read it beside Hips impact side.
 The second table counts swings by takeaway, posture and strike. The takeaway is the golfer's \
 label for the swing's takeaway panel in `{LABELS}` (columns session, swing, label, side, by, \
 date, and position, `takeaway` when blank or `halfway` for the halfway-back panel). Only rows \
-with `golfer` in the by column count. A swing is hanging \
-when the clubhead is clearly below the hands, level or set otherwise. Takeaway labels count \
-only on sessions processed with the takeaway panel at belt height, from the day they were \
-processed on. A swing \
-labeled unreadable, or not labeled, is counted in its own rows. A count under {MIN_READ} is \
-marked too few to read.
+with `golfer` in the by column count. A swing is hanging when the clubhead is clearly below the \
+hands, level or set otherwise. Takeaway labels count only on sessions processed with the \
+takeaway panel at belt height, from the day they were processed on. A swing labeled unreadable, \
+or not labeled, is counted in its own rows. A count under {MIN_READ} is marked too few to \
+read.
 
 Each club then repeats both tables for sessions from {RECENT_FROM:%Y-%m-%d} on, when the \
 lessons started.

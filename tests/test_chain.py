@@ -54,7 +54,10 @@ def test_sessions_count_only_where_the_pairs_come_from(tmp_path):
     add_session(tmp_path, "2026-11-08-1613-aaaa", sim)
     add_session(tmp_path, "2026-11-09-1000-bbbb", plain, captured="2026-11-09T10:00:00+00:00")
     add_session(tmp_path, "2026-11-10-1000-cccc", plain, captured="2026-11-10T10:00:00+00:00")
-    row = table_row(chain(tmp_path), "Head impact up")
+    text = chain(tmp_path)
+    header = "| Measure | With ball speed | Swings | Sessions | With strike | Swings | Sessions |"
+    assert header in text.splitlines()
+    row = table_row(text, "Head impact up")
     assert "| +1.00 | 5 (too few) | 1 |" in row
     assert row.endswith("| +1.00 | 15 | 3 |")
 
