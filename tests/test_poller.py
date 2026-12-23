@@ -135,6 +135,14 @@ def test_the_newest_copy_decides_the_club(env):
     assert store.names_in("inbox") == []
 
 
+def test_a_newest_copy_without_a_tag_is_a_7_iron(env):
+    store, process, run = env
+    store.add_video("IMG_1.driver.MOV", data=b"same", modified=store.now)
+    store.add_video("IMG_1.MOV", data=b"same", modified=store.now + timedelta(seconds=5))
+    run()
+    assert [c["club"] for c in process.calls] == ["7 iron"]
+
+
 def test_the_corrected_club_survives_a_retry(env):
     store, process, run = env
     store.add_video("IMG_1.MOV", data=b"same", modified=store.now)
