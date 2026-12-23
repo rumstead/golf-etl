@@ -213,7 +213,7 @@ class SessionSummary:
     grade_basis: str = "ball_px"  # "sim_smash" when the grades come from the sim's smash factor
     # one per swing, in order: `measures.body_measures` of the swing
     bodies: list[dict[str, float | str | None]] = field(default_factory=list)
-    club: str = DEFAULT_CLUB  # "7 iron", "driver", or "mixed" for a session of several clubs
+    club: str = DEFAULT_CLUB  # a club name such as "7 iron", or "mixed" for several clubs
     # one per swing, in order: ball diameters from the hosel toward the toe, None when not read
     strikes: list[float | None] = field(default_factory=list)
     processed: date | None = None  # the day the pipeline ran, which labels of its panels follow
