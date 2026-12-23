@@ -15,8 +15,9 @@ from golf_etl.session import BODY_COLUMNS, SIM_COLUMNS, SUMMARY, TAKEAWAY_PANEL,
 
 CHAIN = "chain.md"
 # the golfer's read of each takeaway (and halfway-back) panel: session, swing, label, side, by,
-# date, and optionally position. The pipeline never writes it.
+# date, and optionally position. The pipeline never writes it; only rows by `golfer` count.
 LABELS = "takeaway-labels.csv"
+GOLFER = "golfer"  # the `by` value of a label that counts
 TAKEAWAYS = ("hanging", "level", "set", "unreadable")
 TAKEAWAY, HALFWAY = "takeaway", "halfway"  # a label's position; a blank one is the takeaway
 # Table 1's label rows: 1 for a level or set club at that position, 0 for a hanging one
@@ -123,16 +124,21 @@ def read_labels(
     path: Path,
 ) -> tuple[dict[tuple[str, int, str], str], list[str], dict[tuple[str, int, str], date]]:
     """Each label by (session, swing number, position), the rows that could not be used, as
-    `line N (why)`, and the day each label was made (the earliest day when its date does not
+    `line N (why)` (rows by anyone else are one `<n> labels not made by the golfer` at the end),
+    and the day each label was made (the earliest day when its date does not
     parse). A later row for the same swing and position wins."""
     if not path.exists():
         return {}, [], {}
     labels: dict[tuple[str, int, str], str] = {}
     dated: dict[tuple[str, int, str], date] = {}
     unused = []
+    others = 0
     with path.open(newline="") as fh:
         for n, row in enumerate(csv.DictReader(fh), 2):
             row = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            if row.get("by", "").lower() != GOLFER:
+                others += 1
+                continue
             label = row.get("label", "").lower()
             try:
                 swing = int(row.get("swing", "").removeprefix("swing-"))
@@ -152,6 +158,8 @@ def read_labels(
                 dated[key] = date.fromisoformat(row.get("date", ""))
             except ValueError:
                 dated[key] = date.min
+    if others:
+        unused.append(f"{others} label{'s' * (others != 1)} not made by the golfer")
     return labels, unused, dated
 
 
@@ -286,7 +294,8 @@ read it beside Hips impact side.
 
 The second table counts swings by takeaway, posture and strike. The takeaway is the golfer's \
 label for the swing's takeaway panel in `{LABELS}` (columns session, swing, label, side, by, \
-date, and position, `takeaway` when blank or `halfway` for the halfway-back panel): hanging \
+date, and position, `takeaway` when blank or `halfway` for the halfway-back panel). Only rows \
+with `golfer` in the by column count. A swing is hanging \
 when the clubhead is clearly below the hands, level or set otherwise. Takeaway labels count \
 only on sessions processed with the takeaway panel at belt height, from the day they were \
 processed on. A swing \

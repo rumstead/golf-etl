@@ -164,7 +164,7 @@ def test_labels_split_the_second_table_by_takeaway(tmp_path):
     # good swings anchor strike at 1.05; unlabeled swings never count as hanging
     labeled_session(tmp_path)
     write_labels(
-        tmp_path, "s1,1,hanging,,owner,2026-11-16\ns1,swing-02,Set,inside,owner,2026-11-16\n"
+        tmp_path, "s1,1,hanging,,golfer,2026-11-16\ns1,swing-02,Set,inside,golfer,2026-11-16\n"
     )
     takeaways = ("| hanging", "| level", "| not labeled")
     rows = [line for line in chain(tmp_path).splitlines() if line.startswith(takeaways)]
@@ -180,13 +180,13 @@ def test_labels_split_the_second_table_by_takeaway(tmp_path):
 
 def test_unreadable_swings_count_with_the_unlabeled(tmp_path):
     labeled_session(tmp_path)
-    write_labels(tmp_path, "s1,3,unreadable,,owner,2026-11-16\n")
+    write_labels(tmp_path, "s1,3,unreadable,,golfer,2026-11-16\n")
     assert "| not labeled | lost | 2 (too few) |" in chain(tmp_path)
 
 
 def test_label_rows_that_cannot_be_used_are_named(tmp_path):
     labeled_session(tmp_path)
-    write_labels(tmp_path, "s1,1,cupped,,owner,2026-11-16\ns1,x,set,,owner,2026-11-16\n")
+    write_labels(tmp_path, "s1,1,cupped,,golfer,2026-11-16\ns1,x,set,,golfer,2026-11-16\n")
     text = chain(tmp_path)
     assert (
         "Rows of takeaway-labels.csv not used: line 2 (label 'cupped'), line 3 (swing 'x')." in text
@@ -195,9 +195,18 @@ def test_label_rows_that_cannot_be_used_are_named(tmp_path):
 
 def test_a_later_label_for_the_same_swing_wins(tmp_path):
     labels, unused, _ = read_labels(
-        _labels_file(tmp_path, "s1,1,set,,a,2026-11-16\ns1,1,hanging,,b,2026-11-17\n")
+        _labels_file(tmp_path, "s1,1,set,,golfer,2026-11-16\ns1,1,hanging,,golfer,2026-11-17\n")
     )
     assert labels == {("s1", 1, "takeaway"): "hanging"} and unused == []
+
+
+def test_only_the_golfers_labels_count(tmp_path):
+    rows = "s1,1,set,,golfer,2026-11-16\ns1,1,hanging,,claude,2026-11-17\n"
+    rows += "s1,2,level,, Golfer ,2026-11-16,halfway\ns1,3,set,,,2026-11-16\n"
+    rows += "s1,4,cupped,,claude,2026-11-16,halfway\n"
+    labels, unused, _ = read_labels(_labels_file(tmp_path, rows))
+    assert labels == {("s1", 1, "takeaway"): "set", ("s1", 2, "halfway"): "level"}
+    assert unused == ["3 labels not made by the golfer"]
 
 
 def _labels_file(root, text):
@@ -218,19 +227,19 @@ def test_takeaway_and_halfway_labels_rank_against_ball_speed(tmp_path):
     add_session(tmp_path, "s1", swings)
     write_labels(
         tmp_path,
-        "s1,1,hanging,,owner,2026-11-16\ns1,2,hanging,,owner,2026-11-16\n"
-        "s1,3,set,,owner,2026-11-16\ns1,4,level,,owner,2026-11-16\n",
+        "s1,1,hanging,,golfer,2026-11-16\ns1,2,hanging,,golfer,2026-11-16\n"
+        "s1,3,set,,golfer,2026-11-16\ns1,4,level,,golfer,2026-11-16\n",
     )
     with (tmp_path / LABELS).open("a") as fh:
         for n, label in ((1, "set"), (3, "hanging"), (4, "hanging")):
-            fh.write(f"s1,{n},{label},,owner,2026-11-16,halfway\n")
+            fh.write(f"s1,{n},{label},,golfer,2026-11-16,halfway\n")
     text = chain(tmp_path)
     assert "| Takeaway level or set | +0.89 | 4 (too few) |" in text
     assert "| Halfway level or set | -0.87 | 3 (too few) |" in text
 
 
 def test_a_position_that_is_not_takeaway_or_halfway_is_not_used(tmp_path):
-    labels, unused, _ = read_labels(_labels_file(tmp_path, "s1,1,set,,a,2026-11-16,top\n"))
+    labels, unused, _ = read_labels(_labels_file(tmp_path, "s1,1,set,,golfer,2026-11-16,top\n"))
     assert labels == {} and unused == ["line 2 (position 'top')"]
 
 
@@ -239,10 +248,10 @@ def test_takeaway_labels_on_a_hip_joint_panel_session_are_not_used(tmp_path):
         swing(n, strike=1.0, ball_speed=s) for n, s in enumerate([90.0, 95.0, 100.0, 104.0], 1)
     ]
     add_session(tmp_path, "s1", swings, takeaway_panel=None)
-    write_labels(tmp_path, "".join(f"s1,{n},set,,owner,2026-12-06\n" for n in range(1, 5)))
+    write_labels(tmp_path, "".join(f"s1,{n},set,,golfer,2026-12-06\n" for n in range(1, 5)))
     with (tmp_path / LABELS).open("a") as fh:
         for n, label in ((1, "set"), (3, "hanging"), (4, "hanging")):
-            fh.write(f"s1,{n},{label},,owner,2026-12-06,halfway\n")
+            fh.write(f"s1,{n},{label},,golfer,2026-12-06,halfway\n")
     text = chain(tmp_path)
     assert "| Takeaway level or set |" not in text
     assert "| Halfway level or set | -0.87 | 3 (too few) |" in text
@@ -255,7 +264,7 @@ def test_takeaway_labels_from_before_the_session_was_processed_are_not_used(tmp_
     ]
     add_session(tmp_path, "s1", swings, processed="2026-12-07")
     labels = ("hanging", "hanging", "set", "level")
-    rows = "".join(f"s1,{n},{label},,owner,2026-11-16\n" for n, label in enumerate(labels, 1))
+    rows = "".join(f"s1,{n},{label},,golfer,2026-11-16\n" for n, label in enumerate(labels, 1))
     write_labels(tmp_path, rows)
     text = chain(tmp_path)
     assert "| Takeaway level or set |" not in text

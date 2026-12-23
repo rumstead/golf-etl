@@ -164,7 +164,7 @@ def test_chain_reads_the_takeaway_labels_on_the_remote(pub, remote, tmp_path):
     clone = tmp_path / "clone"
     git("clone", "-q", f"file://{remote}", str(clone))
     (clone / "sessions" / "takeaway-labels.csv").write_text(
-        "session,swing,label,side,by,date\ns1,1,set,,owner,2026-11-16\n"
+        "session,swing,label,side,by,date\ns1,1,set,,golfer,2026-11-16\n"
     )
     who = ["-c", "user.name=owner", "-c", "user.email=owner@localhost"]
     git("-C", str(clone), "add", "-A")
