@@ -60,7 +60,10 @@ class Poller:
                 groups[e.sha256].append(e)
         for checksum, copies in groups.items():
             copies.sort(key=lambda e: (e.modified, e.path))
-            keep, extras = copies[0], copies[1:]
+            # the newest copy has the club the golfer meant
+            club = from_name(copies[-1].name)[1]
+            keep = next(e for e in copies if from_name(e.name)[1] == club)
+            extras = [e for e in copies if e is not keep]
             for extra in extras:
                 self.inbox.delete(extra.path)
                 self.report.duplicates.append(extra.name)

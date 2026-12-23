@@ -103,7 +103,9 @@
         },
       });
       upload.findPreviousUploads().catch(() => []).then((previous) => {
-        if (previous.length) upload.resumeFromPreviousUpload(previous[0]);
+        // an upload keeps the club it was started with
+        const same = previous.find((p) => p.metadata && p.metadata.club === club);
+        if (same) upload.resumeFromPreviousUpload(same);
         upload.start();
       });
     }));

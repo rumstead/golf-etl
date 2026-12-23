@@ -96,7 +96,7 @@ sessions/
 
 | Case | Behavior |
 |---|---|
-| Same video in the inbox twice in one poll | Process one copy, permanently delete the others, note it in `session.md` |
+| Same video in the inbox twice in one poll | Process one copy with the club of the newest, permanently delete the others, note it in `session.md` |
 | Re-uploaded after a successful run | Reprocess and replace `sessions/<session-id>/` |
 | Re-uploaded after landing in `failed/` | Delete the copy in `failed/` and its error file, reset attempts, process normally |
 | Different videos with the same filename | No conflict, identity is the hash |
@@ -238,7 +238,7 @@ The pipeline polls `inbox/` and turns each video into a session in `golf-session
 
 ### Content-based idempotency
 A video is identified by its checksum, not its filename. One video maps to at most one session folder.
-- **Duplicate copies in one poll**: exactly one is processed, the others are deleted and listed in `session.md`.
+- **Duplicate copies in one poll**: exactly one is processed, with the club of the newest, and the others are deleted and listed in `session.md`.
 - **Re-upload after success**: the video is reprocessed and the existing session folder replaced in a new commit. No second folder is created.
 - **Same filename, different video**: each produces its own session.
 - **Failed push**: the session already in the repo is untouched and the video is retried.
