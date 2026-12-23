@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from golf_etl.club import CLUBS, from_name
 from golf_etl.config import Settings
 from golf_etl.upload import (
     finish_upload,
@@ -309,3 +310,13 @@ def test_server_serves_the_page_status_and_hooks(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize("tag", list(CLUBS))
+def test_the_picked_club_survives_the_inbox_name(dirs, tag):
+    uploads, inbox = dirs
+    upload = add_upload(uploads, "abc", b"video", 5)
+    assert from_name(finish_upload(upload, "IMG_4881.MOV", inbox, tag).name) == (
+        "IMG_4881.MOV",
+        CLUBS[tag],
+    )

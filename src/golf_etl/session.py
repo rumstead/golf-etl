@@ -132,8 +132,8 @@ INDEX_GUIDE = """\
 One row per session, oldest first. Each number is the session's median over the swings that \
 have it, from that session's `session.md`. Path is positive in-to-out, the faces are \
 positive open, and side spin is negative to the left. Tempo is backswing over downswing. \
-Compare sessions at the same venue. A row with only a venue is a session without a \
-`summary.json`.
+Compare sessions at the same venue with the same club. A row with only a venue is a \
+session without a `summary.json`.
 """
 
 SIM_GUIDE = """\
@@ -213,7 +213,7 @@ class SessionSummary:
     grade_basis: str = "ball_px"  # "sim_smash" when the grades come from the sim's smash factor
     # one per swing, in order: `measures.body_measures` of the swing
     bodies: list[dict[str, float | str | None]] = field(default_factory=list)
-    club: str = DEFAULT_CLUB  # "7 iron", "driver", or "mixed" for a session of several clubs
+    club: str = DEFAULT_CLUB  # a club name such as "7 iron", or "mixed" for several clubs
     # one per swing, in order: ball diameters from the hosel toward the toe, None when not read
     strikes: list[float | None] = field(default_factory=list)
     processed: date | None = None  # the day the pipeline ran, which labels of its panels follow
@@ -383,20 +383,22 @@ def write_index(sessions: Path, marker: str) -> None:
     folder with only its `marker` file gets a row with its venue."""
     lines = ["# Sessions", "", INDEX_GUIDE]
     lines += [
-        "| Session | Venue | Swings | Good | Fair | Poor | " + " | ".join(INDEX_COLUMNS) + " |",
-        "|---" * (len(INDEX_COLUMNS) + 6) + "|",
+        "| Session | Venue | Club | Swings | Good | Fair | Poor | "
+        + " | ".join(INDEX_COLUMNS)
+        + " |",
+        "|---" * (len(INDEX_COLUMNS) + 7) + "|",
     ]
     for folder in sorted(p for p in sessions.iterdir() if p.is_dir()):
         cells = [folder.name]
         if (folder / SUMMARY).exists():
             row = json.loads((folder / SUMMARY).read_text())
             grades, medians = row["grades"], row["medians"]
-            cells += [row["venue"], str(row["swings"])]
+            cells += [row["venue"], row.get("club", DEFAULT_CLUB), str(row["swings"])]
             cells += [str(grades[g]) for g in ("good", "fair", "poor")]
             cells += [_number(key, medians.get(key)) for key in INDEX_COLUMNS.values()]
         elif (folder / marker).exists():
             cells += [json.loads((folder / marker).read_text()).get("venue", "")]
-            cells += [""] * (len(INDEX_COLUMNS) + 4)
+            cells += [""] * (len(INDEX_COLUMNS) + 5)
         else:
             continue
         lines.append("|" + "|".join(f" {c} " if c else " " for c in cells) + "|")

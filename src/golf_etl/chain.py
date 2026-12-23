@@ -15,8 +15,9 @@ from golf_etl.session import BODY_COLUMNS, SIM_COLUMNS, SUMMARY, TAKEAWAY_PANEL,
 
 CHAIN = "chain.md"
 # the golfer's read of each takeaway (and halfway-back) panel: session, swing, label, side, by,
-# date, and optionally position. The pipeline never writes it.
+# date, and optionally position. The pipeline never writes it; only rows by `golfer` count.
 LABELS = "takeaway-labels.csv"
+GOLFER = "golfer"
 TAKEAWAYS = ("hanging", "level", "set", "unreadable")
 TAKEAWAY, HALFWAY = "takeaway", "halfway"  # a label's position; a blank one is the takeaway
 # Table 1's label rows: 1 for a level or set club at that position, 0 for a hanging one
@@ -123,16 +124,21 @@ def read_labels(
     path: Path,
 ) -> tuple[dict[tuple[str, int, str], str], list[str], dict[tuple[str, int, str], date]]:
     """Each label by (session, swing number, position), the rows that could not be used, as
-    `line N (why)`, and the day each label was made (the earliest day when its date does not
-    parse). A later row for the same swing and position wins."""
+    `line N (why)` (rows by anyone else are one `<n> labels not made by the golfer` at the end),
+    and the day each label was made (the earliest day when its date does not parse). A later
+    row for the same swing and position wins."""
     if not path.exists():
         return {}, [], {}
     labels: dict[tuple[str, int, str], str] = {}
     dated: dict[tuple[str, int, str], date] = {}
     unused = []
+    others = 0
     with path.open(newline="") as fh:
         for n, row in enumerate(csv.DictReader(fh), 2):
             row = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            if row.get("by", "").lower() != GOLFER:
+                others += 1
+                continue
             label = row.get("label", "").lower()
             try:
                 swing = int(row.get("swing", "").removeprefix("swing-"))
@@ -152,6 +158,8 @@ def read_labels(
                 dated[key] = date.fromisoformat(row.get("date", ""))
             except ValueError:
                 dated[key] = date.min
+    if others:
+        unused.append(f"{others} label{'s' * (others != 1)} not made by the golfer")
     return labels, unused, dated
 
 
@@ -200,17 +208,24 @@ def _render(by_club: dict[str, list[Swing]], skipped: list[str], unused: list[st
 def _moves_with_strike(swings: list[Swing]) -> list[str]:
     """Table 1: each measure's rank correlation with ball speed and with strike."""
     lines = [
-        "| Measure | With ball speed | Swings | With strike | Swings | Sessions |",
-        "|---|---|---|---|---|---|",
+        "| Measure | With ball speed | Swings | Sessions | With strike | Swings | Sessions |",
+        "|---|---|---|---|---|---|---|",
     ]
     for name, key in NAMES.items():
         mine = [s for s in swings if key in s.relative]
         if not mine:
             continue
-        speed, n_speed = _rho(mine, key, BALL_SPEED) if key != BALL_SPEED else ("", 0)
-        strike, n_strike = _rho(mine, key, STRIKE) if key != STRIKE else ("", 0)
-        sessions = len({s.session for s in mine})
-        cells = [name, speed, _count(n_speed), strike, _count(n_strike), str(sessions)]
+        speed, n_speed, k_speed = _rho(mine, key, BALL_SPEED) if key != BALL_SPEED else ("", 0, 0)
+        strike, n_strike, k_strike = _rho(mine, key, STRIKE) if key != STRIKE else ("", 0, 0)
+        cells = [
+            name,
+            speed,
+            _count(n_speed),
+            str(k_speed or ""),
+            strike,
+            _count(n_strike),
+            str(k_strike or ""),
+        ]
         lines.append("| " + " | ".join(cells) + " |")
     return lines
 
@@ -253,14 +268,17 @@ def _chain_counts(swings: list[Swing]) -> list[str]:
     return lines
 
 
-def _rho(swings: list[Swing], key: str, other: str) -> tuple[str, int]:
-    pairs = [(s.relative[key], s.relative[other]) for s in swings if other in s.relative]
+def _rho(swings: list[Swing], key: str, other: str) -> tuple[str, int, int]:
+    """The rank correlation, its pair count, and the number of sessions the pairs come from."""
+    paired = [s for s in swings if other in s.relative]
+    pairs = [(s.relative[key], s.relative[other]) for s in paired]
+    sessions = len({s.session for s in paired})
     if len(pairs) < 3:
-        return "", len(pairs)
+        return "", len(pairs), sessions
     a, b = zip(*pairs, strict=True)
     if len(set(a)) < 2 or len(set(b)) < 2:
-        return "", len(pairs)
-    return f"{spearmanr(a, b).statistic:+.2f}", len(pairs)
+        return "", len(pairs), sessions
+    return f"{spearmanr(a, b).statistic:+.2f}", len(pairs), sessions
 
 
 def _count(n: int) -> str:
@@ -276,7 +294,8 @@ session needs {MIN_SESSION} values of a measure for it to count. Mixed-club sess
 out.
 
 The first table ranks each measure against ball speed (sim sessions only) and against strike \
-(larger is toward the toe). A rank correlation near +1 or -1 means the measure moves with it \
+(larger is toward the toe). Each Sessions column counts the sessions that gave at least one \
+pair to the value on its left. A rank correlation near +1 or -1 means the measure moves with it \
 across swings; near 0 means it does not. It shows what travels together, not what causes \
 what. Takeaway and Halfway level or set are the golfer's labels, 1 for a level or set club and \
 0 for a hanging one, taken as they are. Swing order is the swing's place in its session: when \
@@ -286,12 +305,12 @@ read it beside Hips impact side.
 
 The second table counts swings by takeaway, posture and strike. The takeaway is the golfer's \
 label for the swing's takeaway panel in `{LABELS}` (columns session, swing, label, side, by, \
-date, and position, `takeaway` when blank or `halfway` for the halfway-back panel): hanging \
-when the clubhead is clearly below the hands, level or set otherwise. Takeaway labels count \
-only on sessions processed with the takeaway panel at belt height, from the day they were \
-processed on. A swing \
-labeled unreadable, or not labeled, is counted in its own rows. A count under {MIN_READ} is \
-marked too few to read.
+date, and position, `takeaway` when blank or `halfway` for the halfway-back panel). Only rows \
+with `golfer` in the by column count. A swing is hanging when the clubhead is clearly below the \
+hands, level or set otherwise. Takeaway labels count only on sessions processed with the \
+takeaway panel at belt height, from the day they were processed on. A swing labeled unreadable, \
+or not labeled, is counted in its own rows. A count under {MIN_READ} is marked too few to \
+read.
 
 Each club then repeats both tables for sessions from {RECENT_FROM:%Y-%m-%d} on, when the \
 lessons started.
