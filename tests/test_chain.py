@@ -44,7 +44,19 @@ def test_a_measure_that_rises_with_strike_ranks_plus_one(tmp_path):
     ]
     add_session(tmp_path, "2026-11-08-1613-aaaa", swings)
     row = table_row(chain(tmp_path), "Head impact up")
-    assert row.startswith("| Head impact up |  |  | +1.00 | 5 (too few) | 1 |")
+    assert row.startswith("| Head impact up |  |  |  | +1.00 | 5 (too few) | 1 |")
+
+
+def test_sessions_count_only_where_the_pairs_come_from(tmp_path):
+    values = [1.0, 1.4, 1.2, 2.0, 1.7]
+    sim = [swing(n, strike=s, ball_speed=s, head_impact_up=s) for n, s in enumerate(values, 1)]
+    plain = [swing(n, strike=s, head_impact_up=s) for n, s in enumerate(values, 1)]
+    add_session(tmp_path, "2026-11-08-1613-aaaa", sim)
+    add_session(tmp_path, "2026-11-09-1000-bbbb", plain, captured="2026-11-09T10:00:00+00:00")
+    add_session(tmp_path, "2026-11-10-1000-cccc", plain, captured="2026-11-10T10:00:00+00:00")
+    row = table_row(chain(tmp_path), "Head impact up")
+    assert "| +1.00 | 5 (too few) | 1 |" in row
+    assert row.endswith("| +1.00 | 15 | 3 |")
 
 
 def test_values_are_taken_from_their_session_median(tmp_path):
@@ -53,7 +65,7 @@ def test_values_are_taken_from_their_session_median(tmp_path):
     b = [swing(n, strike=s, head_impact_up=s + 1) for n, s in enumerate([1.0, 1.5, 2.0, 2.5], 1)]
     add_session(tmp_path, "2026-11-08-1613-aaaa", a)
     add_session(tmp_path, "2026-11-14-1250-bbbb", b, captured="2026-11-14T12:50:00+00:00")
-    assert "| Head impact up |  |  | +1.00 | 8 (too few) | 2 |" in chain(tmp_path)
+    assert "| Head impact up |  |  |  | +1.00 | 8 (too few) | 2 |" in chain(tmp_path)
 
 
 def test_a_session_with_too_few_values_adds_none(tmp_path):
@@ -86,7 +98,7 @@ def test_spine_loss_is_address_minus_impact_and_sits_beside_hips(tmp_path):
     ]
     add_session(tmp_path, "s1", swings)
     text = chain(tmp_path)
-    assert "| Spine loss |  |  | +1.00 | 4 (too few) | 1 |" in text
+    assert "| Spine loss |  |  |  | +1.00 | 4 (too few) | 1 |" in text
     names = [line.split(" | ")[0] for line in text.splitlines() if line.startswith("| ")]
     assert names.index("| Hips impact side") == names.index("| Spine loss") + 1
 
@@ -138,7 +150,7 @@ def test_sessions_without_per_swing_numbers_are_named(tmp_path):
 def test_ten_swings_read_without_the_too_few_mark(tmp_path):
     swings = [swing(n, strike=1.0 + n / 10, head_impact_up=n) for n in range(1, 11)]
     add_session(tmp_path, "s1", swings)
-    assert "| Head impact up |  |  | +1.00 | 10 | 1 |" in chain(tmp_path)
+    assert "| Head impact up |  |  |  | +1.00 | 10 | 1 |" in chain(tmp_path)
 
 
 def labeled_session(root, name="s1"):
