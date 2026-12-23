@@ -53,7 +53,7 @@ claude.ai: + > Add from GitHub > golf-sessions, "review my latest golf session"
 - **The club rides in the file name.** The page has a club picker with every full-swing club (driver, woods, hybrids, irons, wedges) and mixed for a session of several clubs, with 7 iron as the default, and sends the choice as tus metadata. A session with any other club lands in `inbox/` as `IMG_4881.3hybrid.MOV`, so the club follows the video through every move the poller makes. The poller takes the tag back off: the session's source name is `IMG_4881.MOV`, and `session.md` gets a `Club:` line and `summary.json` a `club` field. A name without a tag, such as a file copied straight into `inbox/`, is a 7 iron.
 - **A sweep every 10 minutes** moves complete uploads whose hook never arrived and deletes unfinished ones untouched for 24 hours (`GOLF_UPLOAD_TTL_HOURS`). Uploads tusd holds a lock on are left alone.
 - `upload-server` listens on `127.0.0.1` only, port 8090 (`GOLF_UPLOAD_PORT`), so nginx and tusd are its only clients.
-- The page sends each video in 50MB chunks with tus-js-client, one at a time, and resumes an interrupted upload when the same file is picked again. It lists `/status` every 10 seconds: uploads in progress, videos waiting in `inbox/`, and the recent results from `state.json`.
+- The page sends each video in 50MB chunks with tus-js-client, one at a time, and resumes an interrupted upload when the same file is picked again with the same club. It lists `/status` every 10 seconds: uploads in progress, videos waiting in `inbox/`, and the recent results from `state.json`.
 - Videos are picked from Files (Choose File), not Photos: Photos hands Safari a re-encoded H.264 copy with its `creation_time` rewritten to the upload time, while Files hands it the original byte for byte.
 
 ### Layout
@@ -96,7 +96,7 @@ sessions/
 
 | Case | Behavior |
 |---|---|
-| Same video in the inbox twice in one poll | Process one copy, permanently delete the others, note it in `session.md` |
+| Same video in the inbox twice in one poll | Process one copy with the club of the newest, permanently delete the others, note it in `session.md` |
 | Re-uploaded after a successful run | Reprocess and replace `sessions/<session-id>/` |
 | Re-uploaded after landing in `failed/` | Delete the copy in `failed/` and its error file, reset attempts, process normally |
 | Different videos with the same filename | No conflict, identity is the hash |
@@ -238,7 +238,7 @@ The pipeline polls `inbox/` and turns each video into a session in `golf-session
 
 ### Content-based idempotency
 A video is identified by its checksum, not its filename. One video maps to at most one session folder.
-- **Duplicate copies in one poll**: exactly one is processed, the others are deleted and listed in `session.md`.
+- **Duplicate copies in one poll**: exactly one is processed, with the club of the newest, and the others are deleted and listed in `session.md`.
 - **Re-upload after success**: the video is reprocessed and the existing session folder replaced in a new commit. No second folder is created.
 - **Same filename, different video**: each produces its own session.
 - **Failed push**: the session already in the repo is untouched and the video is retried.

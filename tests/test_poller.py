@@ -125,6 +125,35 @@ def test_duplicates_in_one_poll_are_processed_once(env):
     assert store.names_in("inbox") == []
 
 
+def test_the_newest_copy_decides_the_club(env):
+    store, process, run = env
+    for seconds, name in enumerate(["IMG_1.MOV", "IMG_1.driver.MOV", "IMG_1.3hybrid.MOV"]):
+        store.add_video(name, data=b"same", modified=store.now + timedelta(seconds=seconds))
+    run()
+    assert [(c["name"], c["club"]) for c in process.calls] == [("IMG_1.MOV", "3 hybrid")]
+    assert process.calls[0]["duplicates"] == ["IMG_1.MOV", "IMG_1.driver.MOV"]
+    assert store.names_in("inbox") == []
+
+
+def test_a_newest_copy_without_a_tag_is_a_7_iron(env):
+    store, process, run = env
+    store.add_video("IMG_1.driver.MOV", data=b"same", modified=store.now)
+    store.add_video("IMG_1.MOV", data=b"same", modified=store.now + timedelta(seconds=5))
+    run()
+    assert [c["club"] for c in process.calls] == ["7 iron"]
+
+
+def test_the_corrected_club_survives_a_retry(env):
+    store, process, run = env
+    store.add_video("IMG_1.MOV", data=b"same", modified=store.now)
+    store.add_video("IMG_1.pw.MOV", data=b"same", modified=store.now + timedelta(seconds=5))
+    process.fail_on = {"IMG_1.MOV"}
+    run()
+    process.fail_on = set()
+    run()
+    assert [c["club"] for c in process.calls] == ["pitching wedge", "pitching wedge"]
+
+
 def test_reupload_after_success_replaces_the_session(env):
     store, process, run = env
     store.add_video("IMG_1.MOV", data=b"same")
