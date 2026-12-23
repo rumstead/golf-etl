@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, date, datetime
 
 import pytest
@@ -395,6 +396,27 @@ def test_index_skips_a_folder_that_is_not_a_session(tmp_path):
     (tmp_path / "notes").mkdir()
     write_index(tmp_path, ".golf-etl.json")
     assert "notes" not in (tmp_path / "index.md").read_text()
+
+
+def test_the_index_shows_each_sessions_club(tmp_path):
+    grades = {"good": 1, "fair": 1, "poor": 1}
+    summary = {"venue": "sim", "swings": 3, "grades": grades, "medians": {}}
+    for name, extra in [("a", {"club": "3 hybrid"}), ("b", {"club": "mixed"}), ("c", {})]:
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "summary.json").write_text(json.dumps(summary | extra))
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / ".golf-etl.json").write_text('{"venue": "sim"}')
+    write_index(tmp_path, ".golf-etl.json")
+    table = [
+        [c.strip() for c in line.strip("|").split("|")]
+        for line in (tmp_path / "index.md").read_text().splitlines()
+        if line.startswith("|")
+    ]
+    header, rows = table[0], table[2:]
+    club = header.index("Club")
+    assert header[:3] == ["Session", "Venue", "Club"]
+    assert [row[club] for row in rows] == ["3 hybrid", "mixed", "7 iron", ""]
+    assert {len(row) for row in table} == {len(header)}
 
 
 def test_session_summary_keeps_every_swing_number():
