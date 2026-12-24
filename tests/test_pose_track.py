@@ -110,9 +110,9 @@ def test_a_few_misread_poses_do_not_turn_the_video():
     assert clockwise_turns(track) == 0
 
 
-def test_two_poses_are_too_few_to_turn_the_video():
+def test_poses_in_a_quarter_of_the_samples_do_not_turn_the_video():
     track = turned(still_track(5.0), 1)
-    track.landmarks[2:] = np.nan
+    track.landmarks[len(track.times) // 4 :] = np.nan
     assert clockwise_turns(track) == 0
 
 

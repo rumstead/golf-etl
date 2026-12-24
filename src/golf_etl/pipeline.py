@@ -159,7 +159,12 @@ def probe_upright(video: Path, cfg: Settings) -> VideoInfo:
         for t in at
         for frame in list(read_frames(video, info, t, t + 1.5 / info.fps, cfg.pose_long_edge))[:1]
     )
-    turns = clockwise_turns(PoseEstimator(cfg.pose_model_path).track(frames))
+    try:
+        turns = clockwise_turns(PoseEstimator(cfg.pose_model_path).track(frames))
+    except Exception:
+        # a frame that does not decode costs the turn, not the session
+        log.exception("%s: could not tell which way is up", video.name)
+        return info
     if turns:
         log.info("%s: turned %d degrees clockwise to stand upright", video.name, 90 * turns)
     return info.turned(turns)

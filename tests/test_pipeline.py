@@ -103,6 +103,9 @@ def test_a_sideways_video_is_processed_upright(tmp_path, monkeypatch):
             pass
 
         def track(self, frames):
+            times, shapes = zip(*((t, img.shape) for t, img in frames), strict=True)
+            assert len(times) == 12 and set(shapes) == {(360, 640, 3)}
+            assert np.diff(times) == pytest.approx(np.full(11, 8 / 13), abs=0.02)
             return turned(still_track(5.0), 1)
 
     monkeypatch.setattr(pipeline, "PoseEstimator", Sideways)
@@ -125,6 +128,20 @@ def test_a_sideways_video_is_processed_upright(tmp_path, monkeypatch):
     assert seen == [(720, 1280)]
     with Image.open(result.session_dir / "swing-01" / "07-after-shot.jpg") as img:
         assert img.size == (720, 1280)
+
+
+def test_a_failed_upright_check_leaves_the_video_as_it_is(tmp_path, monkeypatch):
+    class Broken:
+        def __init__(self, model_path):
+            pass
+
+        def track(self, frames):
+            raise RuntimeError("ffmpeg failed")
+
+    monkeypatch.setattr(pipeline, "PoseEstimator", Broken)
+    video = make_video(tmp_path / "range.mp4")
+    info = pipeline.probe_upright(video, Settings())
+    assert (info.width, info.height, info.turns) == (640, 360, 0)
 
 
 def test_impact_zoom_has_a_frame_on_each_side_of_impact(tmp_path):

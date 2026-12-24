@@ -43,6 +43,17 @@ def test_read_frames_turns_the_picture_clockwise(tmp_path, turns, red):
     assert halves[red][..., 0].min() > 200
 
 
+def test_encode_clip_turns_the_picture(tmp_path, video):
+    info = media.probe(video).turned(1)
+    out = tmp_path / "out.mp4"
+    media.encode_clip(video, info, 0.0, 1.0, out, 320, 28)
+    clip = media.probe(out)
+    assert (clip.width, clip.height) == (180, 320)
+    _, sideways = next(iter(media.read_frames(video, media.probe(video), 0.0, 0.5, long_edge=320)))
+    _, img = next(iter(media.read_frames(out, clip, 0.0, 0.5)))
+    assert np.abs(img.astype(int) - np.rot90(sideways, -1)).mean() < 12
+
+
 def test_scaled_size_never_upscales():
     assert media.scaled_size(3840, 2160, 2560) == (2560, 1440)
     assert media.scaled_size(1280, 720, 2560) == (1280, 720)
