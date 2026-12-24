@@ -7,7 +7,6 @@ from pathlib import Path
 import yaml
 
 from golf_etl.config import Settings
-from golf_etl.media import probe
 
 
 @dataclass
@@ -91,6 +90,6 @@ def run(
 
 
 def detected_impacts(video: Path, cfg: Settings) -> list[float]:
-    from golf_etl.pipeline import detect_video
+    from golf_etl.pipeline import detect_video, probe_upright
 
-    return [s.impact_s for s in detect_video(video, probe(video), cfg).swings]
+    return [s.impact_s for s in detect_video(video, probe_upright(video, cfg), cfg).swings]

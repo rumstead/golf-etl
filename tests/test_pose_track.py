@@ -3,9 +3,9 @@ import csv
 import numpy as np
 import pytest
 
-from golf_etl.pose import toes_direction, write_pose_csv
+from golf_etl.pose import clockwise_turns, toes_direction, write_pose_csv
 from tests.ball_clips import address_pose
-from tests.poses import still_track, swing_track
+from tests.poses import empty_track, still_track, swing_track, turned
 
 
 def test_hand_speed_peaks_near_impact():
@@ -96,3 +96,25 @@ def test_toes_direction_without_feet_is_none():
     pose = address_pose()
     pose[29:33] = np.nan  # heels and toes
     assert toes_direction(pose, 9 / 16) is None
+
+
+@pytest.mark.parametrize("turns", [0, 1, 2, 3])
+def test_clockwise_turns_stand_the_golfer_up(turns):
+    assert clockwise_turns(turned(still_track(5.0), turns)) == turns
+
+
+def test_a_few_misread_poses_do_not_turn_the_video():
+    track = still_track(5.0)
+    few = len(track.times) // 4
+    track.landmarks[:few] = turned(track, 1).landmarks[:few]
+    assert clockwise_turns(track) == 0
+
+
+def test_two_poses_are_too_few_to_turn_the_video():
+    track = turned(still_track(5.0), 1)
+    track.landmarks[2:] = np.nan
+    assert clockwise_turns(track) == 0
+
+
+def test_no_pose_does_not_turn_the_video():
+    assert clockwise_turns(empty_track(5.0)) == 0

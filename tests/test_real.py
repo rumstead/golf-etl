@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -224,3 +225,18 @@ def test_the_sim_session_keeps_the_shots_that_changed_the_screen():
     assert found(36.07) and found(160.9)
     # launched no ball right after a real shot; the screen did not change for them
     assert not found(39.36) and not found(168.5)
+
+
+@pytest.mark.skipif(not (LOCAL / "dtl-IMG_4628.MOV").exists(), reason="no local video")
+@pytest.mark.parametrize("rotation", [0, 90, 180])
+def test_a_video_saved_with_the_wrong_rotation_finds_the_same_swings(tmp_path, rotation):
+    def cut(name: str, rotation: int) -> list[float]:
+        path = tmp_path / name
+        cmd = ["ffmpeg", "-v", "error", "-display_rotation", str(rotation), "-t", "60", "-i"]
+        cmd += [str(LOCAL / "dtl-IMG_4628.MOV"), "-map", "0:v:0", "-map", "0:a:0", "-c", "copy"]
+        subprocess.run([*cmd, str(path)], check=True)
+        return detected_impacts(path, Settings())
+
+    right = cut("right.mov", -90)
+    assert len(right) == 2
+    assert cut("wrong.mov", rotation) == pytest.approx(right, abs=0.05)

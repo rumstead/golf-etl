@@ -25,6 +25,24 @@ def test_probe_swaps_size_for_portrait_rotation(tmp_path):
     assert (info.width, info.height) == (360, 640)
 
 
+@pytest.mark.parametrize(("turns", "red"), [(0, "left"), (1, "top"), (2, "right"), (3, "bottom")])
+def test_read_frames_turns_the_picture_clockwise(tmp_path, turns, red):
+    path = tmp_path / "half.mp4"
+    lavfi = "color=blue:s=640x360:r=30:d=1,drawbox=w=320:h=360:color=red:t=fill"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", lavfi, str(path)], check=True)
+    info = media.probe(path).turned(turns)
+    _, img = next(iter(media.read_frames(path, info, 0.0, 0.5, long_edge=320)))
+    assert img.shape == ((180, 320, 3) if turns % 2 == 0 else (320, 180, 3))
+    h, w = img.shape[:2]
+    halves = {
+        "left": img[:, : w // 2 - 8],
+        "right": img[:, w // 2 + 8 :],
+        "top": img[: h // 2 - 8],
+        "bottom": img[h // 2 + 8 :],
+    }
+    assert halves[red][..., 0].min() > 200
+
+
 def test_scaled_size_never_upscales():
     assert media.scaled_size(3840, 2160, 2560) == (2560, 1440)
     assert media.scaled_size(1280, 720, 2560) == (1280, 720)
