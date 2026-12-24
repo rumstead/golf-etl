@@ -4,13 +4,14 @@ import json
 import subprocess
 import tempfile
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 
+TURN_FILTERS = ((), ("transpose=clock",), ("hflip", "vflip"), ("transpose=cclock",))
 HDR_TRANSFERS = {"arib-std-b67", "smpte2084"}  # HLG (the iPhone default) and PQ
 # Tone map HDR to SDR BT.709, otherwise 8-bit frames come out flat and washed out.
 TONEMAP = (
@@ -28,10 +29,16 @@ class VideoInfo:
     audio_index: int | None  # first audio stream ffmpeg can decode
     creation_time: datetime | None
     hdr: bool = False
+    turns: int = 0  # quarter turns clockwise on top of the file's own rotation
 
     @property
     def has_audio(self) -> bool:
         return self.audio_index is not None
+
+    def turned(self, turns: int) -> "VideoInfo":
+        """The video turned that many more quarter turns clockwise."""
+        size = (self.height, self.width) if turns % 2 else (self.width, self.height)
+        return replace(self, width=size[0], height=size[1], turns=(self.turns + turns) % 4)
 
 
 def _run(cmd: list[str]) -> bytes:
@@ -98,7 +105,7 @@ def scaled_size(width: int, height: int, long_edge: int, even: bool = False) -> 
 
 
 def _video_filters(info: VideoInfo, w: int, h: int, pix_fmt: str) -> list[str]:
-    filters = [f"scale={w}:{h}"]
+    filters = [*TURN_FILTERS[info.turns], f"scale={w}:{h}"]
     if info.hdr:
         filters += [TONEMAP, f"format={pix_fmt}"]
     return filters

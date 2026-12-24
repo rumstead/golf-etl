@@ -29,7 +29,7 @@ from golf_etl.pose import (
 from golf_etl.sim import FIELDS, value_boxes
 from tests.ball_clips import address_pose, make_ball_clip
 from tests.conftest import make_video, make_video_with_clicks
-from tests.poses import swing_track
+from tests.poses import still_track, swing_track, turned
 from tests.sim_fixtures import load
 
 pytestmark = pytest.mark.media
@@ -95,6 +95,53 @@ def test_swing_folder_has_every_file_sized_for_claude(tmp_path):
     # the clip starts at 1.5s (impact 4.0s minus 2.5s), so impact is clip frame 75 at 30fps
     assert "| swing-01 |" in (result.session_dir / "session.md").read_text().split("## Timing")[1]
     assert "| 75 (4.00s) |" in (result.session_dir / "session.md").read_text()
+
+
+def test_a_sideways_video_is_processed_upright(tmp_path, monkeypatch):
+    class Sideways:
+        def __init__(self, model_path):
+            pass
+
+        def track(self, frames):
+            times, shapes = zip(*((t, img.shape) for t, img in frames), strict=True)
+            assert len(times) == 12 and set(shapes) == {(360, 640, 3)}
+            assert np.diff(times) == pytest.approx(np.full(11, 8 / 13), abs=0.02)
+            return turned(still_track(5.0), 1)
+
+    monkeypatch.setattr(pipeline, "PoseEstimator", Sideways)
+    video = make_video_with_clicks(tmp_path / "side.mp4", [4.0], seconds=8.0, size="1280x720")
+    seen = []
+
+    def fake(v, info, cfg):
+        seen.append((info.width, info.height))
+        return Detection([Swing(4.0, 1.0, 10.0, swing_track(4.0, fps=30))], [])
+
+    result = process_video(
+        video,
+        tmp_path / "out",
+        Settings(),
+        source_name="side.mp4",
+        checksum="ab12cd34ef567890",
+        uploaded_at=UPLOADED,
+        detect=fake,
+    )
+    assert seen == [(720, 1280)]
+    with Image.open(result.session_dir / "swing-01" / "07-after-shot.jpg") as img:
+        assert img.size == (720, 1280)
+
+
+def test_a_failed_upright_check_leaves_the_video_as_it_is(tmp_path, monkeypatch):
+    class Broken:
+        def __init__(self, model_path):
+            pass
+
+        def track(self, frames):
+            raise RuntimeError("ffmpeg failed")
+
+    monkeypatch.setattr(pipeline, "PoseEstimator", Broken)
+    video = make_video(tmp_path / "range.mp4")
+    info = pipeline.probe_upright(video, Settings())
+    assert (info.width, info.height, info.turns) == (640, 360, 0)
 
 
 def test_impact_zoom_has_a_frame_on_each_side_of_impact(tmp_path):

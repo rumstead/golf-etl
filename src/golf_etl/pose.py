@@ -138,6 +138,22 @@ def write_pose_csv(
             out.writerow(row)
 
 
+def clockwise_turns(track: PoseTrack) -> int:
+    """Quarter turns clockwise that put the golfer's ankles below the shoulders. 0 unless half
+    of the samples, and two thirds of those with a pose, agree on the turn."""
+    xy = track.landmarks[..., :2] * (track.aspect, 1.0)
+    ankles = (xy[:, LEFT_ANKLE] + xy[:, RIGHT_ANKLE]) / 2
+    down = ankles - (xy[:, LEFT_SHOULDER] + xy[:, RIGHT_SHOULDER]) / 2
+    down = down[~np.isnan(down).any(axis=1)]
+    if not len(down):
+        return 0
+    x, y = down.T
+    turns = np.where(np.abs(y) >= np.abs(x), np.where(y > 0, 0, 2), np.where(x > 0, 1, 3))
+    counts = np.bincount(turns, minlength=4)
+    best = int(np.argmax(counts))
+    return best if counts[best] >= max(len(track.times) / 2, 2 / 3 * len(down)) else 0
+
+
 class PoseEstimator:
     def __init__(self, model_path: str):
         self.model_path = model_path

@@ -46,7 +46,7 @@ from golf_etl.frames import (
 from golf_etl.measures import body_measures
 from golf_etl.media import VideoInfo, encode_clip, probe, read_audio, read_frames
 from golf_etl.panel import FIELDS, Box
-from golf_etl.pose import PoseEstimator, toes_direction, write_pose_csv
+from golf_etl.pose import PoseEstimator, clockwise_turns, toes_direction, write_pose_csv
 from golf_etl.session import (
     SUMMARY,
     SessionSummary,
@@ -120,6 +120,7 @@ LEFT_SETTLE_FRAMES = 8  # frames the left panel's box is settled on
 LEFT_EXTRA_FRAMES = 12
 LEFT_BEFORE_NEXT_S = 0.75
 LEFT_LAST_S = 20.0
+UPRIGHT_FRAMES = 12  # frames spread over the video that say which way up the golfer is
 CLUB_LONG_EDGE = 960  # frames read to see the club leave the ball
 SHEET_SWINGS = 12  # swings on one contact sheet, in rows of four
 SHEET_CELL_EDGE = 960  # a swing's picture is kept this large, at most, until the sheets are made
@@ -146,6 +147,27 @@ class SessionResult:
     rejected: list[Rejected]
     venue: str  # "sim" when the readout panel was found in the video, otherwise "range"
     strikes: int = 0  # swings with a Strike read
+
+
+def probe_upright(video: Path, cfg: Settings) -> VideoInfo:
+    """The video's info, turned so the golfer stands upright. A phone that starts recording
+    while tilted saves the wrong rotation."""
+    info = probe(video)
+    at = np.linspace(0, info.duration_s, UPRIGHT_FRAMES + 2)[1:-1]
+    frames = (
+        frame
+        for t in at
+        for frame in list(read_frames(video, info, t, t + 1.5 / info.fps, cfg.pose_long_edge))[:1]
+    )
+    try:
+        turns = clockwise_turns(PoseEstimator(cfg.pose_model_path).track(frames))
+    except Exception:
+        # a frame that does not decode costs the turn, not the session
+        log.exception("%s: could not tell which way is up", video.name)
+        return info
+    if turns:
+        log.info("%s: turned %d degrees clockwise to stand upright", video.name, 90 * turns)
+    return info.turned(turns)
 
 
 def detect_video(video: Path, info: VideoInfo, cfg: Settings) -> Detection:
@@ -237,7 +259,7 @@ def process_video(
     detect: Detector = detect_video,
     club: str = DEFAULT_CLUB,
 ) -> SessionResult:
-    info = probe(video)
+    info = probe_upright(video, cfg)
     detection = detect(video, info, cfg)
     sid = session_id(info.creation_time or uploaded_at, checksum)
     session_dir = out_root / sid

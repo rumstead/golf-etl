@@ -131,3 +131,12 @@ def waggle_track(center_s: float, hand_y: float, fps: float = 60.0) -> PoseTrack
     track.landmarks[:, LEFT_WRIST, 1] = bob
     track.landmarks[:, RIGHT_WRIST, 1] = bob
     return track
+
+
+def turned(track: PoseTrack, turns: int) -> PoseTrack:
+    """The track as a camera turned that many quarter turns clockwise would see it."""
+    lm, aspect = track.landmarks.copy(), track.aspect
+    for _ in range(turns):  # each turns the picture counterclockwise
+        lm[..., 0], lm[..., 1] = lm[..., 1].copy(), 1 - lm[..., 0]
+        aspect = 1 / aspect
+    return PoseTrack(track.times, lm, aspect)
